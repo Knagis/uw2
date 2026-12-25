@@ -1,0 +1,10 @@
+{
+    // src/game: the Worker and everything it runs, and what it shares with the page. WebWorker types, no DOM, so game
+    // code can't touch the page.
+    "extends": "./tsconfig.web.json",
+    "compilerOptions": {
+        "lib": ["es2024", "webworker"]
+    },
+    "include": ["src/game"],
+    "exclude": [] // not the one inherited from tsconfig.web.json
+}

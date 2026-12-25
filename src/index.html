@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Uncharted Waters 2</title>
+<link rel="icon" href="data:,">
+<style>
+    html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 15px/1.45 system-ui, sans-serif; }
+    body { display: flex; overflow: hidden; }
+    button { font: inherit; color: #eee; background: #234; border: 1px solid #568; border-radius: 4px; padding: .4em 1em; cursor: pointer; }
+    button:hover { background: #345; }
+    [hidden] { display: none !important; }
+
+    #stage { flex: 1; min-width: 0; min-height: 0; position: relative; display: grid; place-items: center; container-type: size; }
+    /* VGA mode 12h: 640 x 480 square pixels on a 4:3 screen, as large as there is room for, without smoothing. */
+    canvas { width: min(100cqw, 100cqh * 4 / 3); aspect-ratio: 4 / 3; image-rendering: pixelated; }
+    .smooth #screen { image-rendering: auto; }
+    /* Clicks and fingers go to the game (src/shell/pointer.ts): the browser neither scrolls nor selects there. */
+    #screen { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    /* The clouds over the view at sea (src/shell/clouds.ts), which places them there. */
+    #clouds { position: absolute; aspect-ratio: auto; image-rendering: auto; pointer-events: none; }
+    /* The game's mouse pointer, where the browser can't show it as its cursor (src/shell/cursor.ts). */
+    #pointer { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+    #pointer canvas { position: absolute; left: 0; top: 0; aspect-ratio: auto; }
+
+    /* The game leaves the top twelfth of its picture black, so the buttons never cover anything. */
+    #tools { position: absolute; top: 0; right: 0; opacity: .35; transition: opacity .2s; }
+    #tools:hover, #tools:focus-within { opacity: 1; }
+    #tools button { font-size: 12px; padding: .2em .7em; }
+    /* A link that looks like the buttons, in the other corner. */
+    #links { position: absolute; top: 0; left: 0; opacity: .35; transition: opacity .2s; }
+    #links:hover, #links:focus-within { opacity: 1; }
+    #links a { display: inline-block; font-size: 12px; padding: .2em .7em; color: #eee; background: #234; border: 1px solid #568; border-radius: 4px; text-decoration: none; }
+    #links a:hover { background: #345; }
+
+    #hint { position: absolute; top: 2.5%; left: 50%; transform: translateX(-50%); margin: 0; padding: .2em .9em; color: #eee; background: #0a1622ee; border: 1px solid #568; border-radius: 4px; }
+
+    #message { position: absolute; max-width: min(34em, 90%); max-height: 90%; overflow: auto; box-sizing: border-box;
+        padding: 1em 2em 1.5em; text-align: center; background: #0a1622ee; border: 1px solid #568; border-radius: 6px; }
+    #message h1 { font-size: 1.4em; color: #fff; }
+    #message pre { text-align: left; font-size: 11px; overflow: auto; background: #000; padding: 1em; }
+    #message button { margin: 0 .3em; }
+    #message.choice button:focus, #message input:focus { outline: 2px solid #cde; outline-offset: 2px; } /* which of them Enter presses */
+    /* The welcome screen: the logo gives way in low windows, so that the buttons can be seen */
+    #message canvas { display: block; width: auto; height: clamp(5em, 33cqh - 4em, 18em); aspect-ratio: auto; margin: 0 auto; image-rendering: auto; }
+    #message:has(canvas) { padding-top: .7em; }
+    #message:has(canvas) p { margin: .7em 0; }
+    #message h1:has(canvas) { margin: 0; }
+    #message p > small { display: block; color: #9ab; }
+    #message .kinds { width: fit-content; margin: 0 auto; text-align: left; }
+
+    /* In a wide window it takes what is free beside the picture, so that this doesn't get smaller; never less than 21.4em (321 pixels). */
+    #panel { width: clamp(21.4em, 100vw - 100vh * 4 / 3, 27em); box-sizing: border-box; overflow: auto; scrollbar-color: #456 #0a1622; padding: 0 1.2em 1em; background: #0a1622; border-left: 1px solid #234; }
+    #panel h2 { font-size: 1em; color: #fff; margin: 1.4em 0 .5em; }
+    #panel h3 { font-size: 1em; color: #fff; margin: 1.6em 0 .5em; padding-top: .7em; border-top: 1px solid #234; }
+    #panel summary { margin: .9em 0; font-size: .85em; color: #9ab; cursor: pointer; }
+    #panel summary:hover { color: #fff; }
+    #panel p { margin: .4em 0; font-size: .85em; color: #9ab; }
+    .options label { display: grid; grid-template-columns: 1.8em 1fr; margin: .7em 0; align-items: start; }
+    .options small { display: block; margin: .2em 0 0; font-size: .85em; color: #9ab; }
+    .options em { color: #9ab; }
+    .speeds { display: grid; grid-template-columns: 7.5em repeat(3, auto) 1fr; align-items: center; margin: .3em 0; }
+    .speeds label { margin-right: 1em; }
+    #volume label { display: grid; grid-template-columns: 5em 1fr; }
+    #panel dl { display: grid; grid-template-columns: fit-content(42%) 1fr; gap: .2em 1em; font-size: .85em; }
+    #panel dd { margin: 0; }
+    #panel button { margin: 0 .3em .3em 0; }
+    /* The exact rules of an option (src/shell/details_page.ts), and the link to them under its text */
+    #panel .link { display: block; margin: -.4em 0 .9em 2.12em; padding: 0; border: 0; background: none; color: #8bd; font-size: .85em; text-decoration: underline; text-underline-offset: .15em; }
+    #panel .link:hover { color: #fff; }
+    #panel p .link { display: inline; margin: 0; font-size: inherit; } /* in the middle of a sentence */
+    #details-back { position: sticky; top: .6em; }
+    #details { padding-top: 1em; }
+    #details p, #details li, #details table { font-size: .9em; color: #bcd; }
+    #details p { margin: .8em 0; }
+    #details ul { margin: .8em 0; padding-left: 1.2em; }
+    #details li { margin: .3em 0; }
+    #details table { width: 100%; margin: .8em 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    #details th { color: #9ab; font-weight: normal; vertical-align: bottom; }
+    #details th, #details td { padding: .2em .3em; text-align: right; border-bottom: 1px solid #1a2c3e; }
+    #details th:first-child, #details td:first-child { padding-left: 0; text-align: left; }
+
+    /* The screen Controls (src/shell/controls_screen.ts) */
+    #controls { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 4vh 0; box-sizing: border-box; background: rgb(0 0 0 / .55); }
+    #controls[hidden] { display: none; }
+    #controls-box { width: min(50em, 94%); max-height: 100%; overflow: auto; scrollbar-color: #456 #0a1622; box-sizing: border-box; padding: .4em 1.4em 1.2em; background: #0a1622; border: 1px solid #234; border-radius: 6px; }
+    #controls h1 { font-size: 1.2em; color: #fff; }
+    #controls h2 { font-size: 1em; color: #fff; margin: 1.2em 0 .4em; }
+    #controls-tabs button { margin-right: .3em; }
+    #controls-tabs button[aria-selected=true] { background: #456; color: #fff; }
+    #controls dl { display: grid; grid-template-columns: fit-content(40%) 1fr; gap: .2em 1em; font-size: .85em; margin: 0; }
+    #controls dd { margin: 0; }
+    #controls .off { color: #678; }
+    #controls svg { display: block; width: 100%; height: auto; margin-top: 1em; }
+    #controls svg .pad { fill: #1c2a38; stroke: #568; stroke-width: 2; }
+    #controls svg .key { fill: #2a3a4a; stroke: #79a; }
+    #controls svg .face { stroke: #000; }
+    #controls svg .letter { fill: #fff; font: bold 12px sans-serif; }
+    #controls svg .label { fill: #cde; font: 14px sans-serif; }
+    #controls svg .label.off { fill: #678; }
+    #controls svg .line { fill: none; stroke: #79a; }
+    #controls svg .line.off { stroke: #456; }
+    /* The diagnostics panel (src/inspector/) */
+    #inspector { width: min(640px, 55vw); display: flex; flex-direction: column; font-size: 12px; background: #0a1622; border-left: 1px solid #234; }
+    #inspector button, #inspector input, #inspector select { font-size: 12px; padding: .25em .7em; }
+    #inspector button:disabled { opacity: .4; cursor: default; }
+    #inspector [aria-pressed=true] { background: #568; }
+    #inspector input[type=search], #inspector select { color: #eee; background: #123; border: 1px solid #568; border-radius: 4px; }
+    #inspector input[type=search] { flex: 1; min-width: 20em; }
+    #inspector .buttons { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; padding: .5em .7em 0; }
+    #inspector .status { color: #9ab; font-variant-numeric: tabular-nums; }
+    #inspector .view { flex: 1; min-height: 0; overflow: auto; padding: .7em; }
+    #inspector h3 { font-size: 1em; color: #fff; margin: 1em 0 .3em; }
+    #inspector p { color: #9ab; margin: .5em 0; }
+    #inspector table { border-collapse: collapse; }
+    #inspector th { text-align: left; font-weight: normal; color: #9ab; position: sticky; top: 0; background: #0a1622; }
+    #inspector th, #inspector td { padding: .1em .6em .1em 0; vertical-align: top; }
+    #inspector .lines tr:hover, #inspector .list tr:hover { background: #123; }
+    #inspector .lines td:last-child { color: #9ab; }
+    #inspector .short { width: 100%; table-layout: fixed; }
+    #inspector .short td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #inspector .short th:nth-child(1) { width: 4em; } #inspector .short th:nth-child(2) { width: 15em; } #inspector .short th:nth-child(3) { width: 9em; }
+    #inspector .list { max-height: 45vh; overflow: auto; margin: .6em 0; }
+    #inspector .list td, #inspector .list th { white-space: nowrap; }
+    #inspector .list tr { cursor: pointer; }
+    #inspector .chosen { background: #234; color: #fff; }
+    #inspector .dump { font: 12px/1.4 monospace; white-space: pre; margin-top: .7em; }
+    #inspector .dump td { padding-right: .5em; }
+    #inspector .dump td:first-child { color: #9ab; }
+    #inspector .new { color: #fc6; }
+    #inspector .colors { display: grid; grid-template-columns: repeat(16, 1fr); text-align: center; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+    #mark { position: fixed; pointer-events: none; outline: 2px solid #f60; background: #f604; }
+    /* The timing strip (src/shell/timing_strip.ts). It lets clicks through. */
+    #timings { position: fixed; left: 0; bottom: 0; pointer-events: none; padding: .4em .6em; background: #000c; font: 12px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+    #timings canvas { display: block; width: 600px; aspect-ratio: auto; }
+    #timings div { white-space: pre; min-height: 1.4em; }
+    #timings .late { color: #fa6; }
+    #timings .less { color: #789; }
+    @media (max-aspect-ratio: 1 / 1) {
+        body { flex-direction: column; }
+        #panel, #inspector { width: auto; max-height: 45%; border: 0; border-top: 1px solid #234; }
+    }
+</style>
+</head>
+<body>
+<main id="stage">
+    <canvas id="screen" width="640" height="480" role="img" aria-label="The game"></canvas>
+    <canvas id="clouds" width="0" height="0" aria-hidden="true" hidden></canvas>
+    <div id="links">
+        <a id="guide" href="https://johan.li/uncharted-waters-2" target="uw2-guide" rel="noopener noreferrer" title="Johan Li's guide to the game, in another tab">Guide</a>
+    </div>
+    <div id="tools">
+        <button id="controls-button" type="button" aria-expanded="false" aria-controls="controls" title="Start on a gamepad">Controls</button>
+        <button id="panel-button" type="button" aria-expanded="false" aria-controls="panel" title="F9">Settings</button>
+        <button id="full-screen-button" type="button" title="Alt+Enter">Full screen</button>
+    </div>
+    <p id="hint" role="status" hidden>Press a key or click to go on.</p>
+    <div id="message" role="dialog" aria-labelledby="message-title" hidden>
+        <h1 id="message-title"></h1>
+        <div id="message-content"></div>
+        <div id="message-lines"></div>
+        <button id="message-button" type="button"></button>
+        <button id="message-other-button" type="button" hidden></button>
+        <button id="message-third-button" type="button" hidden></button>
+        <pre id="message-details"></pre>
+    </div>
+    <div id="controls" role="dialog" aria-labelledby="controls-title" hidden>
+        <div id="controls-box">
+            <h1 id="controls-title">Controls</h1>
+            <div id="controls-tabs" role="tablist"></div>
+            <!-- The switches of the keyboard and the mouse (Panel puts those of the options in); controls_screen.ts shows those of the tab in data-devices. -->
+            <div id="controls-switches">
+                <div data-devices="keyboard">
+                    <h2>Switches</h2>
+                    <div id="keyboard" class="options">
+                        <label><input id="walk-on" type="checkbox"> <span>Smooth walking
+                            <small>Your hero walks on while you hold an arrow key. In the original he hesitates after the first step.</small></span></label>
+                    </div>
+                </div>
+                <div data-devices="mouse touch">
+                    <h2>Switches</h2>
+                    <div id="mouse" class="options">
+                        <label><input id="has-mouse" type="checkbox"> <span>The game has a mouse
+                            <small>Or a touch screen. Without it, YES and NO are in the corner of the picture. Changes when the game starts again.</small></span></label>
+                    </div>
+                </div>
+            </div>
+            <div id="controls-list"></div>
+        </div>
+    </div>
+</main>
+<aside id="panel" aria-label="Settings" hidden>
+<div id="settings">
+    <h2>How you play</h2>
+    <div id="kinds"></div>
+    <p>All off: the game of 1995, mistakes included. Single switches are below, those for the controls under <button id="controls-link" class="link" type="button">Controls</button>.</p>
+    <h2>Speed</h2>
+    <div id="speeds" class="speeds" role="radiogroup" aria-label="Speed">
+        <span>Speed</span>
+        <label><input type="radio" name="speed" value="1" checked> 1&times;</label>
+        <label><input type="radio" name="speed" value="2"> 2&times;</label>
+        <label><input type="radio" name="speed" value="4"> 4&times;</label>
+    </div>
+    <div id="sea-speeds" class="speeds" role="radiogroup" aria-label="Speed at sea">
+        <span>Speed at sea</span>
+        <label><input type="radio" name="sea-speed" value="1" checked> 1&times;</label>
+        <label><input type="radio" name="sea-speed" value="2"> 2&times;</label>
+        <label><input type="radio" name="sea-speed" value="4"> 4&times;</label>
+    </div>
+    <p>Speed at sea is for sailing only. Hold Tab to fast-forward. Above 2&times; there is no music.</p>
+    <h2>Volume</h2>
+    <div id="volume">
+        <label>Music <input id="music" type="range" min="0" max="100"></label>
+        <label>Effects <input id="effects" type="range" min="0" max="100"></label>
+        <p id="no-sound" hidden>There is no sound in this browser. Its console (F12) says why.</p>
+    </div>
+    <h2>Picture</h2>
+    <div class="options">
+        <label><input id="smooth" type="checkbox"> <span>Smooth the picture
+            <small>Blurs the edges of the pixels a little.</small></span></label>
+        <label><input id="clouds-on" type="checkbox"> <span>Clouds
+            <small>They drift over the map at sea and show where the wind blows.</small></span></label>
+        <label><input id="pointer-in-picture" type="checkbox"> <span>Pointer as in the original
+            <small>It lags a little behind your hand, and flickers at sea.</small></span></label>
+    </div>
+    <div id="picture" class="options"></div>
+    <h2>Saved games</h2>
+    <p>The browser keeps them in a file like the DOS game's, so you can take them there and back.</p>
+    <p id="saves"></p>
+    <p id="on-server" hidden></p>
+    <button id="save-download" type="button">Download the file</button>
+    <button id="save-upload" type="button">Use another file&nbsp;…</button>
+    <input id="save-file" type="file" accept=".dat,.DAT" aria-label="A file KOUKAI2.DAT" hidden>
+    <p id="not-kept" hidden></p>
+    <div id="saving" class="options"></div>
+    <div id="balance-part">
+        <h2>Balance</h2>
+        <p>These change the rules: bigger goals, and more of the game worth using.</p>
+        <div id="balance" class="options"></div>
+    </div>
+    <h2>Conveniences</h2>
+    <div id="conveniences" class="options"></div>
+    <h2>Fixes</h2>
+    <div id="fixes" class="options"></div>
+</div>
+<div id="details" hidden>
+    <button id="details-back" type="button">Back</button>
+    <h2 id="details-title"></h2>
+    <div id="details-text"></div>
+</div>
+</aside>
+<aside id="inspector" aria-label="Diagnostics" hidden></aside>
+<div id="timings" hidden></div>
+<div id="mark" hidden></div>
+<div id="pointer" hidden></div>
+<script src="./main.ts"></script>
+</body>
+</html>

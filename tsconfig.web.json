@@ -1,0 +1,25 @@
+{
+    // The page (browser, DOM): src/** except src/game, which is tsconfig.game.json.
+    "compilerOptions": {
+        "composite": true,
+        "emitDeclarationOnly": true,
+        "outDir": "lib",
+        "target": "es2024",
+        "lib": ["es2024", "dom"],
+        "module": "preserve",
+        "moduleResolution": "bundler",
+        "types": [],
+        "strict": true,
+        // Imports name the real file (./x.ts), which webpack resolves without extra resolve.extensions.
+        "allowImportingTsExtensions": true,
+        // Webpack only erases types, file by file: forbid enums, namespaces, parameter properties etc.
+        // and require `import type` for type-only imports.
+        "erasableSyntaxOnly": true,
+        "verbatimModuleSyntax": true,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true
+    },
+    "include": ["src", "scripts/browser/in_page.ts"], // the second one runs in the page too, for the browser test
+    "exclude": ["src/game"], // the game thread: tsconfig.game.json
+    "references": [{ "path": "./tsconfig.game.json" }]
+}

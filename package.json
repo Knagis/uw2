@@ -1,0 +1,23 @@
+{
+    "name": "uw2-port",
+    "version": "0.0.0",
+    "private": true,
+    "description": "Uncharted Waters 2 (KOEI, 1995) TypeScript + Canvas2D browser port",
+    "type": "module",
+    "engines": { "node": ">=26" },
+    "scripts": {
+        "original": "node scripts/original.ts",
+        "dev": "node scripts/build.ts --watch --serve",
+        "build": "node scripts/build.ts",
+        "serve": "node scripts/serve.ts",
+        "typecheck": "tsc -b",
+        "test": "node scripts/unit-tests.ts"
+    },
+    "devDependencies": {
+        "@peculiar/x509": "3.1.0",
+        "@types/node": "26.6.12",
+        "reflect-metadata": "0.2.2",
+        "typescript": "7.1.1-rc",
+        "webpack": "5.113.0"
+    }
+}

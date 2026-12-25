@@ -1,0 +1,24 @@
+{
+    // Everything Node runs directly (native type stripping): the build tooling and the tests.
+    "compilerOptions": {
+        "composite": true,
+        "emitDeclarationOnly": true,
+        "outDir": "lib",
+        "target": "es2024",
+        "lib": ["es2024"],
+        "module": "nodenext",
+        "moduleResolution": "nodenext",
+        "types": ["node"],
+        "skipLibCheck": true, // the types of @peculiar/x509 name some that only a browser's library has
+        "strict": true,
+        "allowImportingTsExtensions": true,
+        // Node's type stripping has the same limits as webpack's: erasable syntax only, explicit `import type`.
+        "erasableSyntaxOnly": true,
+        "verbatimModuleSyntax": true,
+        "noFallthroughCasesInSwitch": true,
+        "noImplicitOverride": true
+    },
+    "include": ["scripts", "test", "webpack.config.ts"],
+    "exclude": ["scripts/browser/in_page.ts"], // tsconfig.web.json
+    "references": [{ "path": "./tsconfig.web.json" }, { "path": "./tsconfig.game.json" }]
+}

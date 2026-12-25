@@ -1,0 +1,10 @@
+{
+    // Solution file: `tsc -b` (npm run typecheck) checks all three projects. Only declarations are written, to lib/, so that the
+    // projects can refer to each other; webpack and Node erase the types themselves when they bundle or run the code.
+    "files": [],
+    "references": [
+        { "path": "./tsconfig.web.json" },
+        { "path": "./tsconfig.game.json" },
+        { "path": "./tsconfig.build.json" }
+    ]
+}

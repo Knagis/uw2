@@ -1,0 +1,8 @@
+node_modules/
+/dist/
+/lib/
+/.certificate/
+# the files of the original game, and what is made from them (npm run original, npm test)
+/game/
+/release/
+/scripts/bot/start/

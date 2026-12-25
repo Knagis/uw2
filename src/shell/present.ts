@@ -1,0 +1,77 @@
+// Shows the game's pictures on the page (decomp repo, docs/port/architecture.md 4.3).
+import { HEIGHT, type Picture, WIDTH } from "../game/shared/front_buffer.ts";
+
+/**
+ * Puts the game's picture on the page. It alone knows how large the canvas is and how the picture is scaled, so an HD or a WebGL
+ * renderer can take the place of CanvasPresenter.
+ */
+export interface Presenter {
+    /** Called once per frame of the browser, and only if the picture or its colours have changed. */
+    show(picture: Picture): void;
+    /** Which pixel of the game's picture is at this place of the window (clientX, clientY). Undefined: none. */
+    pixelAt(x: number, y: number): { x: number; y: number } | undefined;
+    /** The pixel of the game's picture that is nearest to this place of the window. */
+    nearestPixel(x: number, y: number): { x: number; y: number };
+    /** Where the game's picture is in the window now. */
+    place(): DOMRect;
+}
+
+/**
+ * Draws pixel for pixel on a canvas of 640 x 480; the page's style sheet scales that to the window, without smoothing. The VGA's
+ * pixels are square on a 4:3 screen, so nothing needs to be stretched.
+ */
+export class CanvasPresenter implements Presenter {
+    readonly #canvas: CanvasRenderingContext2D;
+    readonly #image = new ImageData(WIDTH, HEIGHT);
+    /** The image as one number per pixel: alpha, blue, green, red from the highest byte on. */
+    readonly #pixels = new Uint32Array(this.#image.data.buffer);
+
+    public constructor(canvas: HTMLCanvasElement) {
+        canvas.width = WIDTH;
+        canvas.height = HEIGHT;
+        const context = canvas.getContext("2d", { alpha: false });
+        if (!context) {
+            throw new Error("The browser has no 2D canvas.");
+        }
+        this.#canvas = context;
+    }
+
+    public show({ pixels, palette }: Picture): void {
+        const colors = rgbaColors(palette);
+        for (let i = 0; i < pixels.length; i++) {
+            this.#pixels[i] = colors[pixels[i]! & 15]!;
+        }
+        this.#canvas.putImageData(this.#image, 0, 0);
+    }
+
+    public place(): DOMRect {
+        return this.#canvas.canvas.getBoundingClientRect();
+    }
+
+    public pixelAt(x: number, y: number): { x: number; y: number } | undefined {
+        const { left, top, right, bottom } = this.place();
+        return x >= left && x < right && y >= top && y < bottom ? this.nearestPixel(x, y) : undefined;
+    }
+
+    public nearestPixel(x: number, y: number): { x: number; y: number } {
+        const { left, top, width, height } = this.place();
+        const pixel = (from: number, size: number, count: number): number => Math.min(Math.max(Math.floor(from * count / size), 0), count - 1);
+        return { x: pixel(x - left, width, WIDTH), y: pixel(y - top, height, HEIGHT) };
+    }
+}
+
+/** The 16 colours as an ImageData keeps them, one number for each: alpha, blue, green, red from the highest byte on. */
+export function rgbaColors(palette: Uint8Array): Uint32Array {
+    const colors = new Uint32Array(16);
+    for (let i = 0; i < 16; i++) {
+        const [red, green, blue] = [0, 1, 2].map((part) => to8Bits(palette[3 * i + part]!));
+        colors[i] = 0xFF000000 | (blue! << 16) | (green! << 8) | red!;
+    }
+    return colors;
+}
+
+/** A colour of the picture as the canvas takes it. */
+export const cssColor = (palette: Uint8Array, color: number): string => `rgb(${[0, 1, 2].map((part) => to8Bits(palette[3 * color + part]!)).join(" ")})`;
+
+/** A level of the VGA (0..63) as the same brightness from 0 to 255. */
+const to8Bits = (level: number): number => (level << 2) | (level >> 4);

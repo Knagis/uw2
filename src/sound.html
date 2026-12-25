@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UW2 port: the sounds of the game</title>
+<style>
+    html { background: #14181f; color: #d5dae2; font: 14px/1.4 system-ui, sans-serif; }
+    body { max-width: 860px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 20px; }
+    h2 { font-size: 15px; margin: 20px 0 6px; }
+    button { font: inherit; padding: 3px 12px; }
+    #controls { position: sticky; top: 0; background: #14181f; padding: 8px 0; border-bottom: 1px solid #3a4352; }
+    #controls div { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 6px 0; }
+    label { display: inline-flex; gap: 6px; align-items: center; }
+    table { border-collapse: collapse; width: 100%; }
+    td { padding: 3px 10px 3px 0; border-bottom: 1px solid #262d38; }
+    td:first-child { width: 70px; }
+    td:last-child { color: #98a3b3; }
+    tr.playing td { color: #ffd76a; }
+    meter { width: 160px; }
+    #status { color: #98a3b3; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>The sounds of the game</h1>
+<div id="controls">
+    <div>
+        <button id="stop">Stop music</button>
+        <button id="fade">Fade out music</button>
+        <button id="silence">Silence effect</button>
+        <label>Speed <select id="speed">
+            <option value="0">pause</option>
+            <option value="1" selected>1× (original)</option>
+            <option value="2">2×</option>
+            <option value="4">4× (no music)</option>
+        </select></label>
+        <button id="suspend">Suspend sound</button>
+    </div>
+    <div>
+        <label>Music <input id="music" type="range" min="0" max="1" step="0.01" value="1"></label>
+        <label>Effects <input id="effects" type="range" min="0" max="1" step="0.01" value="1"></label>
+        <label>Level <meter id="level" min="0" max="1" high="0.98"></meter></label>
+    </div>
+    <div id="now">Nothing plays.</div>
+    <div id="status">The sound starts with the first click.</div>
+</div>
+<h2>Songs (click another one while a song plays: the game first fades out for 1.4 seconds)</h2>
+<table id="songs"></table>
+<h2>Sound effects</h2>
+<table id="sounds"></table>
+<script src="./jukebox/main.ts"></script>
+</body>
+</html>
