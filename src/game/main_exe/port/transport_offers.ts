@@ -7,7 +7,7 @@ import { uint_max } from "../../kl/math.ts";
 import { s32, u16 } from "../../x86/int.ts";
 import { ldiv, lmul } from "../../x86/longmath.ts";
 import { port_economy_ptr } from "../core/tables.ts";
-import { affordable, dice, drawn_target, fleet_room, months_there, percent_of_room, pieces_for, usual_price } from "./job_offers.ts";
+import { affordable, dice, drawn_target, fame_for_load, fleet_room, months_there, percent_of_room, pieces_for, usual_price } from "./job_offers.ts";
 import { base_price_in, CELLS_A_DAY } from "./sellers.ts";
 
 /** Goods of this port that can be sent to another one. */
@@ -50,17 +50,21 @@ export interface TransportTerms {
     /** Trade fame. */
     readonly fame: u16;
 }
-/** What so many lots bring on a way of this length, for a job of this level. */
-export const transport_terms = (lots: u16, way: u16, level: u16): TransportTerms => ({
+/** Trade fame for so many lots, for a job of this level. */
+export const fame_for_lots = (level: u16, lots: u16): u16 => fame_for_load(level, lots, FAME);
+/** What so many lots bring on a way of this length, for a job of this level. `pieces`: how many there would be if the goods weren't so dear; the fame goes by them. */
+export const transport_terms = (lots: u16, way: u16, level: u16, pieces = lots): TransportTerms => ({
     months: months_there(way),
     payment: s32(Math.max(LEAST_PAYMENT, lmul(ldiv(lmul(lmul(lots, way), GOLD_A_DAY[level - 1]!), 100 * CELLS_A_DAY), 100))),
-    fame: FAME[level - 1]!,
+    fame: fame_for_lots(level, pieces),
 });
 
 /** Goods to take to another port. */
 export interface Transport extends TransportTerms, Cargo {
     readonly target: PortId;
     readonly lots: u16;
+    /** The level for what it brings. */
+    readonly level: u16;
 }
 /**
  * The transport that this line of the list stands for: to a port as a letter's, not to one of `others`; how many lots goes by the room of the fleet and the level, as for goods to buy. Undefined: there is
@@ -72,6 +76,6 @@ export function drawn_transport(seed: u16, ways: readonly u16[], others: readonl
         return undefined;
     }
     const { target, paid } = drawn, cargo = cargoes[random(u16(cargoes.length))]!;
-    const lots = affordable(pieces_for(paid, percent_of_room(fleet_room().ships, random)), cargo.price);
-    return { target, ...cargo, lots, ...transport_terms(lots, ways[target]!, paid) };
+    const pieces = pieces_for(paid, percent_of_room(fleet_room().ships, random)), lots = affordable(pieces, cargo.price);
+    return { target, ...cargo, lots, level: paid, ...transport_terms(lots, ways[target]!, paid, pieces) };
 }

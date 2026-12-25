@@ -5,7 +5,7 @@ import type { GoodsId, PortId } from "../../gen/ids.ts";
 import { FLEET_SHIPS, GOODS_COUNT, PORT_SUPPLY_FIRST } from "../../gen/limits.ts";
 import type { PortEconomy } from "../../gen/types.ts";
 import { uint_max, uint_min } from "../../kl/math.ts";
-import { DAYS_THERE, ECONOMY_A_LEVEL, ONE_OFFER_IN, STEPS } from "../../shared/rules.ts";
+import { DAYS_THERE, ECONOMY_A_LEVEL, FULL_FAME_FROM, ONE_OFFER_IN, STEPS } from "../../shared/rules.ts";
 import { mul16, s16, s32, u16, u32, u8, udiv16, urem16 } from "../../x86/int.ts";
 import { ldiv, lmul } from "../../x86/longmath.ts";
 import { is_hidden } from "../core/hidden_ports.ts";
@@ -127,7 +127,7 @@ interface Terms {
     readonly most: u16;
     /** Gold for each piece and each month of the voyage there and back, on top of the usual price. */
     readonly a_month: u16;
-    /** Trade fame. */
+    /** Trade fame, for enough pieces: see fame_for_load. */
     readonly fame: u16;
 }
 const TERMS: readonly Terms[] = [
@@ -175,6 +175,13 @@ export const pieces_for = (level: u16, percent: u16): u16 =>
 /** So many of them if they cost so much. */
 export const affordable = (pieces: u16, price: u16): u16 => u16(between(LEAST_PIECES, down_to_ten(ldiv(MOST_COST, price)), s32(pieces)));
 
+/** Trade fame for so many pieces. `full`: for enough of them (FULL_FAME_FROM), by the level of the job. Fewer bring less, so that one small ship doesn't bring as much as a fleet, but never less than on level 1. */
+export function fame_for_load(level: u16, pieces: u16, full: readonly u16[]): u16 {
+    const most = full[level - 1]!, enough = FULL_FAME_FROM[level - 1]!;
+    return pieces >= enough ? most : uint_max(full[0]!, udiv16(mul16(most, pieces), enough));
+}
+const FAME: readonly u16[] = TERMS.map(({ fame }) => fame);
+
 /** A job to bring the head trader goods. */
 export interface GoodsJob {
     readonly wanted: Wanted;
@@ -187,14 +194,14 @@ export interface GoodsJob {
 
 /** The job for these goods with terms of this level, if so many percent of the fleet's room are to be filled. */
 export function goods_job(wanted: Wanted, level: u16, percent: u16): GoodsJob {
-    const { a_month, fame } = TERMS[level - 1]!, { way, port, price } = wanted.seller, { ships, room } = fleet_room(), pieces = pieces_for(level, percent);
+    const { a_month } = TERMS[level - 1]!, { way, port, price } = wanted.seller, { ships, room } = fleet_room(), pieces = pieces_for(level, percent);
     const is_specialty = port_economy_ptr(port).specialty === wanted.goods;
     const obtainable: s32 = is_specialty && ships > SHIPS_OF_SPECIALTY ? ldiv(lmul(room, SHIPS_OF_SPECIALTY), ships) : s32(pieces);
-    // where fewer can be had, the voyage is still as long: the reward stays that for all
+    // where fewer can be had, the voyage is still as long: the reward and the fame stay those for all
     const amount = u16(between(LEAST_PIECES, down_to_ten(obtainable), s32(affordable(pieces, price))));
     const reward = lmul(ldiv(ldiv(lmul(lmul(pieces, a_month), way), MONTH_THERE_AND_BACK), 100), 100);
     return {
-        wanted, amount, fame,
+        wanted, amount, fame: fame_for_load(level, pieces, FAME),
         months: months_for_way(way, MONTH_OF_TIME),
         payment: s32(mul16(amount, usual_price(wanted.goods)) + Math.max(LEAST_REWARD, reward)),
     };

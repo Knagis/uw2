@@ -1,7 +1,9 @@
 // The panel beside the picture: speeds, volume, the saved games as a file, and the changes to the original that the player wants. The full
 // options menu comes in slice 6. The switches of the keyboard and the mouse are made here as well, but they are on the screen Controls (#keyboard and #mouse there).
 import { FIX_GROUPS, opt, OPTION_TEXTS, type OptionId } from "../game/main_exe/options.ts";
+import type { Delays } from "../game/shared/input_ring.ts";
 import { SAVE_FILE } from "../game/shared/save_file.ts";
+import type { u8 } from "../game/x86/int.ts";
 import { DetailsPage } from "./details_page.ts";
 import { kindIsOn, kindOf, type Kind, KINDS, optionsOfKind, PAGE_SETTINGS } from "./kinds.ts";
 import { element } from "./page.ts";
@@ -29,6 +31,8 @@ export interface PanelUser {
     readonly changed: () => void;
     /** The player has switched `auto_save`. Nothing is changed until setOption is called. */
     readonly switchAutoSave: (on: boolean) => void;
+    /** The player has changed one of the game's own settings Graphics Delay and Sail Delay. */
+    readonly changeDelays: (changed: Partial<Delays>) => void;
     /** KOUKAI2.DAT as it is now. */
     readonly saveFile: () => Uint8Array | undefined;
     /** The player has downloaded this KOUKAI2.DAT. */
@@ -44,6 +48,8 @@ export class Panel {
     readonly #settings: Settings;
     readonly #switches: ReadonlyMap<OptionId, Switch>;
     readonly #details = new DetailsPage(this.#panel);
+    readonly #graphicsDelay = element<HTMLInputElement>("graphics-delay");
+    readonly #sailDelay = element<HTMLInputElement>("sail-delay");
     /** Shows again what has changed in the settings: the switches of the kinds, how many small fixes are on. */
     readonly #shown: (() => void)[] = [];
 
@@ -77,6 +83,8 @@ export class Panel {
                 this.#changed();
             };
         }
+        this.#graphicsDelay.onchange = () => user.changeDelays({ graphics: this.#graphicsDelay.checked });
+        this.#sailDelay.oninput = () => user.changeDelays({ sail: this.#sailDelay.valueAsNumber as u8 });
         const change = (id: OptionId, on: boolean): void => (id === "auto_save" ? user.switchAutoSave(on) : this.#set([id], on));
         const switches = new Map(OPTIONS.map((id) => [id, optionSwitch(id, settings.options.includes(id), (on) => change(id, on), this.#details.linkFor(id))]));
         this.#switches = switches;
@@ -158,6 +166,21 @@ export class Panel {
             show();
         }
         this.#user.changed();
+    }
+
+    /** Shows the game's own settings Graphics Delay and Sail Delay, which the player can change there, too. Undefined: nothing runs that has them. Call it once per frame. */
+    public showDelays(now: Delays | undefined): void {
+        const [box, slider] = [this.#graphicsDelay, this.#sailDelay];
+        if (box.disabled !== (now === undefined)) {
+            box.disabled = slider.disabled = now === undefined;
+            element("delays-when").hidden = now !== undefined;
+        }
+        if (now && box.checked !== now.graphics) {
+            box.checked = now.graphics;
+        }
+        if (now && slider.valueAsNumber !== now.sail) {
+            slider.valueAsNumber = now.sail;
+        }
     }
 
     /** Says what is in the file with the saved games. */

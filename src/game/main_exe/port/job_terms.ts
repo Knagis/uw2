@@ -3,6 +3,7 @@
 // KOUKAI2.DAT. While it is there, the job belongs to the port's own code (job_talks.ts); without it the story script goes on with the job.
 import type { FleetId, GoodsId, PortId } from "../../gen/ids.ts";
 import { FLEETS, GOODS_COUNT, PERSONS, PORT_SUPPLY_FIRST } from "../../gen/limits.ts";
+import { STEPS } from "../../shared/rules.ts";
 import { is_object } from "../../shared/save_extras.ts";
 import { type s32, u16, u8 } from "../../x86/int.ts";
 import { Job, job } from "./job.ts";
@@ -25,6 +26,8 @@ export interface TransportKept {
     readonly lots: u16;
     /** What each missing one costs the hero. */
     readonly price: u16;
+    /** The level of the job, for the fame if the ships take fewer. A job from before it was kept here has none, and the fame that was agreed. */
+    readonly level?: u16;
 }
 /** Has the pirate lost his fleet, and to whom? The hero has beaten him, in time or after the deadline, or somebody else has. */
 export const Beaten = { no: 0, in_time: 1, late: 2, by_others: 3 } as const;
@@ -114,7 +117,8 @@ function more_in(data: Readonly<Record<string, unknown>>): Partial<JobTerms> | u
             return pirate && { pirate };
         }
         case Job.transport: {
-            const transport = numbers_in(data.transport, { goods: GOODS_COUNT, lots: MOST_LOTS + 1, price: WORD }) as TransportKept | undefined;
+            const has_level = is_object(data.transport) && data.transport.level !== undefined;
+            const transport = numbers_in(data.transport, { goods: GOODS_COUNT, lots: MOST_LOTS + 1, price: WORD, ...(has_level && { level: STEPS.length + 1 }) }) as TransportKept | undefined;
             return transport && { transport };
         }
         case Job.buy_goods:

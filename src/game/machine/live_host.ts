@@ -4,9 +4,10 @@
 // that have come due run, new input arrives, and when the game is ahead of the real time, the Worker sleeps. What the game
 // gets depends only on its own reads and on when the input arrived, never on the real time. So the log of the inputs is
 // enough to play the same session again.
+import { delays_now, set_delays } from "../main_exe/delays.ts";
 import { opt, type OptionId, setOption } from "../main_exe/options.ts";
 import { Arrow, arrowsToward, isArrow, keyOf } from "../shared/arrows.ts";
-import { ELSEWHERE, type Input, type InputSource, LET_GO, LooksHere, mousePlace, placeOf, type Sailing, type Sky, stickOf } from "../shared/input_ring.ts";
+import { type Delays, ELSEWHERE, type Input, type InputSource, LET_GO, LooksHere, mousePlace, placeOf, type Sailing, type Sky, stickOf } from "../shared/input_ring.ts";
 import { Timings } from "../shared/timings.ts";
 import type { u16, u32, u8 } from "../x86/int.ts";
 import { Clock, CLOCKS_PER_SECOND, type ClockState, Pacer, READ_CLOCKS } from "./clock.ts";
@@ -179,6 +180,8 @@ export class LiveHost implements Device {
     #sailing: Sailing = false;
     /** See Device.typesName: what the page was told last. */
     #typesName = false;
+    /** See InputSource.tellsDelays: what the page was told last. */
+    #delays: Delays | undefined;
     /** Option `ending_skip`: the page asks "Skip the ending?" until the answer comes. Not in LiveState: no snapshot is taken in END.EXE. */
     #asksToSkip = false;
     /** The right button has asked it: until it is released, the game doesn't get it. */
@@ -191,7 +194,10 @@ export class LiveHost implements Device {
     public constructor(setup: LiveSetup) {
         this.#sound = setup.sound;
         this.#input = setup.input;
-        this.#publish = setup.publish;
+        this.#publish = (again) => {
+            this.#tellDelays();
+            setup.publish(again);
+        };
         this.#realTime = setup.realTime ?? (() => performance.now());
         this.#timings = setup.timings;
         this.#clock = new Clock(setup.startTicks);
@@ -259,6 +265,15 @@ export class LiveHost implements Device {
         if (on !== this.#typesName) {
             this.#typesName = on;
             this.#input.typesName?.(on);
+        }
+    }
+
+    /** The player can change them in the game, too, and another saved game has its own. */
+    #tellDelays(): void {
+        const now = delays_now();
+        if (now?.graphics !== this.#delays?.graphics || now?.sail !== this.#delays?.sail) {
+            this.#delays = now;
+            this.#input.tellsDelays?.(now);
         }
     }
 
@@ -747,6 +762,9 @@ export class LiveHost implements Device {
             this.#looking = input.look !== LET_GO; // also while a session is played again: if it ends while he looks, the player has let go since
         } else if ("saveDue" in input) {
             this.#saveDue = input.saveDue;
+        } else if ("delays" in input) {
+            set_delays(input.delays);
+            this.#tellDelays(); // at once: the page shows the player's choice until the input is taken, and then what the game says
         }
         this.#log.push({ read: this.#reads, irq0: this.#clock.irq0, input });
         if ("skip" in input && input.skip) {

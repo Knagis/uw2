@@ -30,7 +30,17 @@ export type Input =
      * Looking around (option `look_around`): the view goes a tile further towards these arrows (arrows.ts), or LET_GO: the player has let go of the keys or the stick. The page never says that,
      * LiveHost makes these steps when the game asks (host.ts, `look`).
      */
-    | { readonly look: u8 };
+    | { readonly look: u8 }
+    /** The player has changed one of these settings of the game in the page. */
+    | { readonly delays: Partial<Delays> };
+
+/** The settings of the game that the page shows beside its speeds (main_exe/delays.ts). */
+export interface Delays {
+    /** Graphics Delay. */
+    readonly graphics: boolean;
+    /** Sail Delay, 0 to 10. */
+    readonly sail: u8;
+}
 
 /** In `{ look }`: the player has let go. */
 export const LET_GO: u8 = 0x10;
@@ -94,6 +104,8 @@ export interface InputSource {
     sky?(now: Sky): void;
     /** Option `name_keys_move`: the game says whether the name keyboard waits (Device.typesName), for the page, whose gamepad's X sends Backspace there. Nothing that the game gets back. */
     typesName?(on: boolean): void;
+    /** The game says what these settings are, for the page, which shows them. Undefined: a program without them runs. Nothing that the game gets back. */
+    tellsDelays?(now: Delays | undefined): void;
     /**
      * Where the mouse is now: y * 640 + x, or ELSEWHERE. Only the newest place counts, so it's no input of its own. Before an input with a button this must be that one's place or a later one.
      * Undefined: there is no mouse, or it hasn't been seen yet.
@@ -113,7 +125,7 @@ export interface InputSource {
     takeStep?(): boolean;
 }
 
-// The shared words. The page writes all of them except TAIL, LOOKS_HERE, ASKS_TO_SKIP, SAILING, TYPES_NAME, SKY and VIEW, and the Worker takes from STEPS and BACK. A page and a Worker of
+// The shared words. The page writes all of them except TAIL, LOOKS_HERE, ASKS_TO_SKIP, SAILING, TYPES_NAME, SKY, VIEW and DELAYS, and the Worker takes from STEPS and BACK. A page and a Worker of
 // different builds may count them differently: the Worker refuses to start then (build.ts).
 const CHANGES = 0; // counts up with everything new; the Worker sleeps on it
 const HEAD = 1; // inputs sent
@@ -137,7 +149,8 @@ const SAILING = 18; // whether the fleet sails, in the steps of the time at sea:
 const TYPES_NAME = 19; // 1: the name keyboard waits, with option name_keys_move (InputSource.typesName)
 const SKY = 20; // Sky without its place: wind | number in WEATHERS << 8 | shipX << 16 | shipY << 24
 const VIEW = 21; // the place of it: x | y << 16
-const ENTRIES = 22;
+const DELAYS = 22; // the game's own settings, as delaysWord; 0 = no program runs that has them (InputSource.tellsDelays)
+const ENTRIES = 23;
 const ROOM = 64;
 
 /** An entry with this bit is an option change: its number << 1 | value. Both sides have the same list of options. */
@@ -148,8 +161,10 @@ const REPEAT = 0x20000;
 const ARROWS = 0x40000, ARROWS_SHIFT = 19;
 /** The mouse: its place, and the buttons behind that. */
 const MOUSE = 0x1000000, BUTTONS_SHIFT = 20, PLACES = 1 << BUTTONS_SHIFT, JUMPS = 0x400000;
-/** `saveDue`, and the bit for true. With SKIP it is `{ skip }`. */
-const SAVE_DUE = 0x800000, SKIP = 0x2;
+/** `saveDue`, and the bit for true. With SKIP it is `{ skip }`, with DELAY `{ delays }`, as delaysWord. */
+const SAVE_DUE = 0x800000, SKIP = 0x2, DELAY = 0x4;
+/** In delaysWord: Graphics Delay is there, its value is the lowest bit; Sail Delay is there, behind these bits. */
+const HAS_GRAPHICS = 0x10, HAS_SAIL = 0x20, SAIL_SHIFT = 8;
 /** The wheel: its notches, as a signed byte behind this bit. */
 const WHEEL = 0x2000000;
 /** A key's `diagonal`: its arrow bits from here on. */
@@ -157,6 +172,12 @@ const DIAGONAL_SHIFT = 26;
 /** `{ look }`, with its bits behind this one. */
 const LOOKS = 0x40000000;
 const OPTIONS = Object.keys(opt) as OptionId[];
+
+const delaysWord = ({ graphics, sail }: Partial<Delays>): number =>
+    (graphics === undefined ? 0 : HAS_GRAPHICS | (graphics ? 1 : 0)) | (sail === undefined ? 0 : HAS_SAIL | sail << SAIL_SHIFT);
+const delaysOf = (word: number): Partial<Delays> => ({
+    ...(word & HAS_GRAPHICS && { graphics: (word & 1) === 1 }), ...(word & HAS_SAIL && { sail: ((word >> SAIL_SHIFT) & 0x0F) as u8 }),
+});
 
 /** As one number of 31 bits. */
 export function encode(input: Input): number {
@@ -178,6 +199,9 @@ export function encode(input: Input): number {
     if ("skip" in input) {
         return SAVE_DUE | SKIP | (input.skip ? 1 : 0);
     }
+    if ("delays" in input) {
+        return SAVE_DUE | DELAY | delaysWord(input.delays);
+    }
     const { key, repeat, arrows, diagonal } = input;
     return key | (repeat ? REPEAT : 0) | (arrows === undefined ? 0 : ARROWS | arrows << ARROWS_SHIFT) | (diagonal ?? 0) << DIAGONAL_SHIFT;
 }
@@ -192,7 +216,8 @@ export function decode(entry: number): Input {
         return { ...placeOf(entry % PLACES), buttons: ((entry >> BUTTONS_SHIFT) & 3) as u8, ...(entry & JUMPS && { jumps: true as const }) };
     }
     if (entry & SAVE_DUE) {
-        return entry & SKIP ? { skip: (entry & 1) === 1 } : { saveDue: (entry & 1) === 1 };
+        const on = (entry & 1) === 1;
+        return entry & SKIP ? { skip: on } : entry & DELAY ? { delays: delaysOf(entry) } : { saveDue: on };
     }
     if (entry & OPTION) {
         return { option: OPTIONS[(entry & 0xFFFF) >> 1]!, value: (entry & 1) === 1 };
@@ -403,6 +428,15 @@ export class InputRing implements InputSource {
     }
     public typesName(on: boolean): void {
         Atomics.store(this.#words, TYPES_NAME, on ? 1 : 0);
+    }
+
+    /** What these settings of the game are. Undefined: no program runs that has them. */
+    public get delays(): Delays | undefined {
+        const word = Atomics.load(this.#words, DELAYS);
+        return word === 0 ? undefined : delaysOf(word) as Delays;
+    }
+    public tellsDelays(now: Delays | undefined): void {
+        Atomics.store(this.#words, DELAYS, now ? delaysWord(now) : 0);
     }
 
     public get mouseAt(): number | undefined {

@@ -76,10 +76,10 @@ function draw_ship(slot: ShipSlotId, row: number): { readonly helm: s16 } {
     return { helm };
 }
 
-/** Shows the table of the fleet where the town was. */
-function draw_fleet(): Provisions {
+/** Shows the table of the fleet where the town was. `animated`: the town is wiped away. Else the picture is black, until harbor_depart shows it again. */
+function draw_fleet(animated: boolean): Provisions {
     const ships = s16(fleet_count_active_ships());
-    if (g.options & ANIMATED) {
+    if (animated) {
         gfx_sea_view_wipe();
     } else {
         pal_fade_to_black();
@@ -106,9 +106,10 @@ function draw_fleet(): Provisions {
  * @addr 1E5F:99A3
  */
 export function harbor_depart(): s16 {
-    const { water, food, sailors, unmanned } = draw_fleet();
+    const animated = (g.options & ANIMATED) !== 0; // the page can switch it while the table is drawn: then the picture would stay black
+    const { water, food, sailors, unmanned } = draw_fleet(animated);
     const reveal = (): void => {
-        if ((g.options & ANIMATED) === 0) {
+        if (!animated) {
             pal_fade_to_target();
         }
     };

@@ -5,7 +5,7 @@ import { RAM_SIZE } from "../game/machine/mem.ts";
 import type { SavedGame } from "../game/main_exe/live_game.ts";
 import { thisBuild } from "../game/shared/build.ts";
 import { FrontBuffer } from "../game/shared/front_buffer.ts";
-import { InputRing } from "../game/shared/input_ring.ts";
+import { type Delays, InputRing } from "../game/shared/input_ring.ts";
 import type { FromWorker, GameEnd, GoBackMessage, Place, StartMessage } from "../game/shared/messages.ts";
 import type { Report } from "../game/shared/report.ts";
 import { Timings } from "../game/shared/timings.ts";
@@ -44,6 +44,8 @@ export class Game {
     readonly #worker: Worker;
     /** The options that the game knows to be on. */
     readonly #optionsOn: Set<OptionId>;
+    /** What the player has changed of the game's delays in the page, and the number of the last such input, until the game has taken it. */
+    #delaysSent: { readonly now: Partial<Delays>; readonly number: number } | undefined;
     #lastSign = { count: -1, at: 0, seen: 0 };
     /** It has told the page why it doesn't go on. */
     #stopped = false;
@@ -92,6 +94,20 @@ export class Game {
                     this.#optionsOn.delete(option);
                 }
             }
+        }
+    }
+
+    /** The game's own settings Graphics Delay and Sail Delay. Undefined: nothing runs that has them. Call it once per frame. */
+    public get delays(): Delays | undefined {
+        if (this.#delaysSent && this.input.taken >= this.#delaysSent.number) {
+            this.#delaysSent = undefined;
+        }
+        const now = this.#stopped ? undefined : this.input.delays;
+        return now && { ...now, ...this.#delaysSent?.now };
+    }
+    public setDelays(changed: Partial<Delays>): void {
+        if (this.input.send({ delays: changed })) {
+            this.#delaysSent = { now: { ...this.#delaysSent?.now, ...changed }, number: this.input.sent };
         }
     }
 

@@ -93,6 +93,7 @@ const panel = new Panel(settings, {
         game?.sound.setVolume(settings.music, settings.effects);
     },
     switchAutoSave,
+    changeDelays: (changed) => game?.setDelays(changed),
     saveFile,
     downloaded: (data) => downloads.has(data),
     importSaves,
@@ -762,6 +763,7 @@ function everyFrame(now: number): void {
         }
         checkLife(game, now);
     }
+    panel.showDelays(game?.delays);
     clouds.frame(now, game?.input, () => presenter.place(), { palette, windows }, settings);
     hand.frame(now, game?.screen.fingerHolds ?? 0, game?.screen.pointer.hotSpot ?? 0);
     cursor.show(now, message.isOpen || controls.isOpen ? undefined : game?.screen.pointer, palette, presenter.place().width / WIDTH, { resting: hand.isResting, over: hand.isOver });

@@ -4,7 +4,7 @@ import { Fmdrv } from "../src/game/machine/fmdrv/driver.ts";
 import { host } from "../src/game/machine/host.ts";
 import { gameRow } from "../src/game/machine/vga.ts";
 import { LiveHost } from "../src/game/machine/live_host.ts";
-import { type Input, type InputSource, LooksHere, mousePlace, type Sailing, type Sky } from "../src/game/shared/input_ring.ts";
+import { type Delays, type Input, type InputSource, LooksHere, mousePlace, type Sailing, type Sky } from "../src/game/shared/input_ring.ts";
 import type { Timings } from "../src/game/shared/timings.ts";
 import type { u16, u8 } from "../src/game/x86/int.ts";
 
@@ -42,6 +42,8 @@ export class Player implements InputSource {
     public skyNow: Sky | undefined;
     /** What the game has said last about the name keyboard (InputSource.typesName). */
     public isTypingName = false;
+    /** What the game has said about its settings Graphics Delay and Sail Delay (InputSource.tellsDelays): every change. */
+    public readonly delays: (Delays | undefined)[] = [];
     public mouseAt: number | undefined;
     /** Timers end only at multiples of this, as on Windows (15.625). 0: in time. */
     public timerStep = 0;
@@ -78,6 +80,10 @@ export class Player implements InputSource {
 
     public typesName(on: boolean): void {
         this.isTypingName = on;
+    }
+
+    public tellsDelays(now: Delays | undefined): void {
+        this.delays.push(now);
     }
 
     public asksToSkip(asks: boolean): void {

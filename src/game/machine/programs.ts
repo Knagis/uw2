@@ -15,7 +15,7 @@ export interface ProgramPlace {
 }
 
 /** @unsaved the launcher sets it again when it loads a program */
-let running: Program = "MAIN";
+let running: Program | undefined;
 
 /**
  * From now on this program runs: `ds` is its DGROUP, `g` and `G` show the library's globals where it has them, and C (kl/gfx/code_segment.ts) its
@@ -29,5 +29,5 @@ export function runProgram({ name, dgroup, functions }: ProgramPlace): void {
     running = name;
 }
 
-/** The program that runs now. */
-export const runningProgram = (): Program => running;
+/** The program that runs now. Undefined: none was loaded yet, so there is no DGROUP. */
+export const runningProgram = (): Program | undefined => running;

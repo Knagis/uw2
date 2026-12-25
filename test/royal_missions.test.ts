@@ -208,10 +208,10 @@ test("goods: the offer names them, how many, and a part of the world where they 
     assert.deepEqual(fame(), [...FAME]);
 });
 
-test("goods: 80 to 100 % of what the fleet can carry beside food for ten days, or one ship more; never more than ten ships can; within the costs of the level", () => {
-    const LEAST = 30, COSTS = [50_000, 50_000, 100_000, 100_000, 200_000, 200_000, 300_000, 300_000, 300_000];
+test("goods: 80 to 100 % of what the fleet can carry beside food for ten days, or one ship more; never more than ten ships can; at least so many by the title; within the costs of the level", () => {
+    const LEAST = [200, 200, 250, 250, 350, 350, 500, 500, 500], COSTS = [50_000, 50_000, 100_000, 100_000, 200_000, 200_000, 300_000, 300_000, 300_000];
     for (const [ship, count] of [["Caravela Latina", 1], ["Nao", 3], ["Brigantine", 10], ["Galleon", 10], ["Balsa", 1]] as const) {
-        let more = 0, offers = 0;
+        let more = 0, offers = 0, least = 0;
         for (const title_now of [0, 2, 4, 8]) {
             for (const seed of some_seeds(20)) {
                 before(GOODS, OFFER, title_now, seed);
@@ -219,16 +219,17 @@ test("goods: 80 to 100 % of what the fleet can carry beside food for ten days, o
                 const { ships, room } = room_for_goods();
                 assert.equal(ships, count);
                 meets([YES]);
-                const { mission } = royal, { amount } = job;
+                const { mission } = royal, { amount } = job, enough = LEAST[title_now]!;
                 assert.ok(mission?.kind === GOODS);
-                assert.ok(amount % 10 === 0 && amount >= LEAST);
-                assert.ok(amount === LEAST || amount * mission.price <= COSTS[title_now]!, `${amount} for ${mission.price}`);
-                assert.ok(amount === LEAST || amount <= room * (count + 1) / count);
-                assert.ok(count < FLEET_SHIPS || amount <= room);
+                assert.ok(amount % 10 === 0 && amount * mission.price <= COSTS[title_now]!, `${amount} for ${mission.price}`);
+                assert.ok(amount >= enough || (amount + 10) * mission.price > COSTS[title_now]!, `${amount} for ${mission.price}: only fewer because of the costs`);
+                assert.ok(amount <= Math.max(enough, room * (count + (count < FLEET_SHIPS ? 1 : 0)) / count));
+                least += amount === enough ? 1 : 0;
                 more += amount > room ? 1 : 0;
                 offers++;
             }
         }
+        assert.ok(ship === "Balsa" || ship === "Caravela Latina" ? least > offers * 0.7 : least < offers / 3, `${ship}: ${least} of ${offers} times the least`);
         if (ship === "Nao") {
             assert.ok(more > offers / 25 && more < offers / 3, `${more} of ${offers}`);
         }

@@ -4,10 +4,10 @@ import { afterEach, test } from "node:test";
 import type { Script } from "../scripts/bot/game.ts";
 import { type Hands, save } from "../scripts/bot/hands.ts";
 import { g } from "../src/game/gen/globals.ts";
-import type { GoodsId, PortId } from "../src/game/gen/ids.ts";
+import type { GoodsId, PortId, ShipTypeId } from "../src/game/gen/ids.ts";
 import { PORT_SUPPLY_FIRST } from "../src/game/gen/limits.ts";
 import { LogKind } from "../src/game/main_exe/core/journal.ts";
-import { fame_ptr, port_economy_ptr, port_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
+import { fame_ptr, port_economy_ptr, port_ptr, ship_ptr, ship_slot_ptr, ship_type_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
 import { bank_balance, set_bank_balance } from "../src/game/main_exe/port/bank.ts";
 import { day_in_months, Job, job } from "../src/game/main_exe/port/job.ts";
 import {
@@ -19,7 +19,7 @@ import { base_price_in, nearest_seller } from "../src/game/main_exe/port/sellers
 import { goods_on_board } from "../src/game/main_exe/port/ships.ts";
 import { Building } from "../src/game/main_exe/port/town.ts";
 import { ways_to_ports } from "../src/game/main_exe/world/sea_distance.ts";
-import { STEPS } from "../src/game/shared/rules.ts";
+import { FULL_FAME_FROM, SHIPS, STEPS } from "../src/game/shared/rules.ts";
 import type { s32, u16, u32, u8 } from "../src/game/x86/int.ts";
 import { agree, game, journal_entries, listen, goods_called, goods_name, move_to, options_off, port_called, port_name } from "./bot_game.ts";
 import { fame_of, given_up, GUILD_MENU, has_fame, has_offers, into_guild, JOB_ASSIGNMENT, NOON, too_late, TOP } from "./guild_game.ts";
@@ -168,6 +168,26 @@ test("30 to 70 percent of the fleet's room, one time in five up to what one more
     assert.deepEqual([drawn(1, 0, 130), drawn(3, 0, 0), drawn(3, 0, 63), drawn(9, 0, 41), drawn(10, 0, 30)], [[200, 5, 131], [70, 5, 64], [133, 5, 64], [111, 5, 42], [100, 5, 31]]);
 });
 
+test("the fame goes by the pieces: all of it from half of an average ship of the level on, fewer bring less, but never less than on level 1", () => {
+    game(OPTION, function* () {
+        for (const [i, enough] of FULL_FAME_FROM.entries()) {
+            const rooms = SHIPS.flatMap(({ trade }, type) => (trade === i + 1 ? [ship_type_ptr(type as ShipTypeId)] : [])).map(({ capacity, min_sailors }) => capacity - min_sailors);
+            const half = rooms.reduce((sum, room) => sum + room, 0) / rooms.length / 2;
+            assert.ok(i === 0 ? enough === 0 : Math.abs(enough - half) < 30, `level ${i + 1}: ${enough}, half a ship is ${half}`);
+        }
+        const wanted = { goods: 0, level: 5, seller: { port: port_called("Lisbon"), way: 150, price: 50 } } as const;
+        const fames = (percent: number, price = 50): number[] => [1, 2, 3, 4, 5].map((level) => goods_job({ ...wanted, seller: { ...wanted.seller, price } }, level as u16, percent as u16).fame);
+        has_room(100);
+        assert.deepEqual(fames(50), [200, 200, 200, 200, 200], "50 pieces");
+        has_room(420);
+        assert.deepEqual(fames(50), [200, 400, 588, 720, 840], "210 pieces");
+        assert.deepEqual(fames(30), [200, 240, 336, 411, 480], "120 pieces");
+        has_room(1000);
+        assert.deepEqual([fames(49), fames(50)], [[200, 400, 700, 1200, 1960], [200, 400, 700, 1200, 2000]], "490 and 500 pieces");
+        assert.deepEqual([fames(50, 3000), goods_job({ ...wanted, seller: { ...wanted.seller, price: 3000 } }, 5, 50 as u16).amount], [fames(50), 100], "only fewer because they are so dear");
+    });
+});
+
 test("how many pieces: a part of the fleet's room, sometimes with one more ship; dear goods and specialties fewer, for the same reward", () => {
     game(OPTION, function* () {
         has_room(1000);
@@ -193,7 +213,7 @@ test("how many pieces: a part of the fleet's room, sometimes with one more ship;
         assert.deepEqual([plain.amount, reward(plain), plain.months, plain.fame], [500, 70_000, 2, 2000]);
         assert.equal(reward(goods_job(wanted, 1, 30 as u16)), 21_000, "half as much for each piece");
         assert.equal(reward(goods_job({ ...wanted, seller: { ...wanted.seller, way: 20 } }, 1, 30 as u16)), 10_000, "never less");
-        assert.deepEqual([1, 2, 3, 4, 5].map((level) => goods_job(wanted, level as u16, 30 as u16)).map((one) => [reward(one), one.fame]), [[21_000, 200], [42_000, 400], [42_000, 700], [42_000, 1200], [42_000, 2000]]);
+        assert.deepEqual([1, 2, 3, 4, 5].map((level) => goods_job(wanted, level as u16, 30 as u16)).map((one) => [reward(one), one.fame]), [[21_000, 200], [42_000, 400], [42_000, 700], [42_000, 1028], [42_000, 1200]]);
         const dear = goods_job({ ...wanted, seller: { ...wanted.seller, price: 1000 } }, 5, 50 as u16);
         assert.deepEqual([dear.amount, reward(dear)], [300, 70_000]);
         has_room(20);

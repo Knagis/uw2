@@ -27,7 +27,7 @@ import { price_paid_in } from "./market_prices.ts";
 import { is_known, text_put_position_of } from "./sellers.ts";
 import { goods_on_board, room_for_goods } from "./ships.ts";
 import { Building } from "./town.ts";
-import { payment_for_fewer, share_of, type Transport } from "./transport_offers.ts";
+import { fame_for_lots, payment_for_fewer, share_of, type Transport } from "./transport_offers.ts";
 
 type TransportJob = JobTerms & { readonly transport: TransportKept };
 /** The terms of the job that the hero has now, if it is such a transport. */
@@ -48,7 +48,7 @@ const price_of = (missing: u16, { transport }: TransportJob): s32 => lmul(missin
 
 // ------------------------------------------------------------ the offer in the Guild
 /** "I need you to transport some goods from the port of Lisbon to London. Will you take on this job?" */
-export function offer_transport({ target, goods, price, lots, months, payment, fame }: Transport): void {
+export function offer_transport({ target, goods, price, lots, level, months, payment, fame }: Transport): void {
     const port = g.cur_port, { name } = port_ptr(target);
     job.set({ port, target, addressee: port_ptr(port).name, sender: name });
     let agrees: boolean;
@@ -64,7 +64,7 @@ export function offer_transport({ target, goods, price, lots, months, payment, f
     }
     job.set({ kind: agrees ? Job.transport : 0, subject: goods, amount: lots, months, payment: u16(Math.min(payment, MOST_IN_SCRIPT)), fame, goods_name: g.goods_names(goods) });
     if (agrees) {
-        job_terms.agree({ kind: Job.transport, port, about: target, payment, transport: { goods, lots, price } });
+        job_terms.agree({ kind: Job.transport, port, about: target, payment, transport: { goods, lots, price, level } });
     }
     snr_panels_close_all();
 }
@@ -78,13 +78,13 @@ const paid_here = (goods: GoodsId): u16 => u16(price_paid_in(g.cur_port_economy,
  * else it could pay to sell them here and to give up.
  */
 function head_trader_loads(terms: TransportJob): void {
-    const { transport, payment: most } = terms, { goods, lots: wanted } = transport, price = uint_max(transport.price, paid_here(goods));
+    const { transport, payment: most } = terms, { goods, lots: wanted, level } = transport, price = uint_max(transport.price, paid_here(goods));
     const lots = uint_min(wanted, u16(down_to_ten(s32(room_for_goods(goods)))));
     if (lots < LEAST_PIECES) {
         says_and_waits(12);
         return;
     }
-    const payment = lots < wanted ? payment_for_fewer(most, lots, wanted) : most;
+    const payment = lots < wanted ? payment_for_fewer(most, lots, wanted) : most, fame = lots < wanted && level ? uint_min(job.fame, fame_for_lots(level, lots)) : job.fame;
     job.set({ amount: lots, goods_name: g.goods_names(goods), sender: port_ptr(u8(terms.about)).name });
     says_and_waits(job.months > 1 ? 16 : 14);
     if (lots < wanted) {
@@ -99,9 +99,9 @@ function head_trader_loads(terms: TransportJob): void {
     }
     says_and_waits(22);
     load_goods(goods, lots);
-    job.set({ deadline: day_in_months(u16(job.months)), payment: u16(Math.min(payment, MOST_IN_SCRIPT)) });
+    job.set({ deadline: day_in_months(u16(job.months)), payment: u16(Math.min(payment, MOST_IN_SCRIPT)), fame });
     set_story_flag(HAS_DELIVERED, false);
-    job_terms.agree({ ...terms, payment, transport: { goods, lots, price } });
+    job_terms.agree({ ...terms, payment, transport: { ...transport, lots, price } });
     g.snr_shared.subsection = 1;
     journal_job_agreed(job.chapter, 1);
 }

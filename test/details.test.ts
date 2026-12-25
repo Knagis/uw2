@@ -146,6 +146,7 @@ test("Guild: the levels by fame, title and Economy, and how far they send the he
     begin();
     const [table] = tables("guild_jobs") as [Table];
     assert.equal(table.rows.length, LEVELS);
+    assert.match(words("guild_jobs"), / enough of them: 200 on level 2, 250 on level 3, 350 on level 4 and 500 on level 5\. /);
     for (const [cell, fame, title, economy, days] of table.rows) {
         const level = value(cell!), rank = Math.max(TITLES.indexOf(title!), 0);
         const levels = (less: number): number[] => {
@@ -167,6 +168,7 @@ test("Guild: the levels by fame, title and Economy, and how far they send the he
 test("the ruler's missions: for each title what he asks for in the game", () => {
     const [table] = tables("royal_missions") as [Table], ANYWHERE = 1000;
     assert.deepEqual(table.rows.map(([title]) => title), ["none", ...TITLES.slice(1, -1)]);
+    assert.match(words("royal_missions"), / but at least 200 to 500, by your title\./);
     setOption("royal_missions", true);
     for (const [title, [, days, cost, ports, discoveries]] of table.rows.entries()) {
         /** What he asks for with such a mission and these random numbers. */

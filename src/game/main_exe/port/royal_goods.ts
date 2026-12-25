@@ -2,7 +2,7 @@
 import { g } from "../../gen/globals.ts";
 import type { GoodsId } from "../../gen/ids.ts";
 import { FLEET_SHIPS } from "../../gen/limits.ts";
-import { ROYAL_COST, ROYAL_PAYS, ROYAL_ROOM } from "../../shared/rules.ts";
+import { FULL_FAME_FROM, ROYAL_COST, ROYAL_PAYS, ROYAL_ROOM } from "../../shared/rules.ts";
 import { mul16, s32, u16, u8 } from "../../x86/int.ts";
 import { ldiv, lmul } from "../../x86/longmath.ts";
 import { port_economy_ptr, ship_ptr, ship_slot_ptr, ship_type_ptr } from "../core/tables.ts";
@@ -44,12 +44,15 @@ export interface GoodsForRuler {
     readonly seller: Seller;
 }
 
-/** So many of these goods, for a mission of this level: not more than cost ROYAL_COST, nor of a port's specialty more than it sells before it is sold out. */
+/**
+ * So many of these goods, for a mission of this level: as many as the fleet can carry, of a port's specialty not more than it sells before it is sold out; but however small the fleet is, as many as bring
+ * the full fame in the Guild (there is no deadline, and he takes them in parts). Never more than cost ROYAL_COST.
+ */
 export function goods_for_ruler(wanted: Wanted, level: u16, percent: u16): GoodsForRuler {
     const { goods, seller } = wanted, { port, price } = seller, { ships, room } = room_for_goods();
     const pieces = ldiv(lmul(room, percent), PERCENT), affordable = ldiv(ROYAL_COST[level - 2]!, price);
     const obtainable = port_economy_ptr(port).specialty === goods && ships > 0 ? ldiv(lmul(room, SHIPS_OF_SPECIALTY), ships) : pieces;
-    return { goods, seller, amount: u16(Math.max(LEAST_PIECES, down_to_ten(s32(Math.min(pieces, affordable, obtainable))))) };
+    return { goods, seller, amount: u16(Math.max(LEAST_PIECES, down_to_ten(s32(Math.min(affordable, Math.max(FULL_FAME_FROM[level - 1]!, Math.min(pieces, obtainable))))))) };
 }
 
 /** What he wants for a mission of this level. The hero is in his capital. `to_avoid`: see by_level in job_offers.ts. Undefined: there is nothing that he couldn't have here. */

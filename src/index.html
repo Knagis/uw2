@@ -60,6 +60,8 @@
     .options label { display: grid; grid-template-columns: 1.8em 1fr; margin: .7em 0; align-items: start; }
     .options small { display: block; margin: .2em 0 0; font-size: .85em; color: #9ab; }
     .options em { color: #9ab; }
+    .options .slider { grid-template-columns: 7.5em 1fr; }
+    .slider small { grid-column: 1 / -1; }
     .speeds { display: grid; grid-template-columns: 7.5em repeat(3, auto) 1fr; align-items: center; margin: .3em 0; }
     .speeds label { margin-right: 1em; }
     #volume label { display: grid; grid-template-columns: 5em 1fr; }
@@ -209,6 +211,13 @@
         <label><input type="radio" name="sea-speed" value="4"> 4&times;</label>
     </div>
     <p>Speed at sea is for sailing only. Hold Tab to fast-forward. Above 2&times; there is no music.</p>
+    <div class="options">
+        <label><input id="graphics-delay" type="checkbox" checked disabled> <span>Graphics Delay
+            <small>Switch it off to walk twice as fast in ports and open windows at once.</small></span></label>
+        <label class="slider"><span>Sail Delay</span> <input id="sail-delay" type="range" min="0" max="10" value="5" disabled>
+            <small>The further left, the faster you sail.</small></label>
+    </div>
+    <p>These two are settings from the game's Options, kept with each saved game.<span id="delays-when"> You can change them while you play.</span></p>
     <h2>Volume</h2>
     <div id="volume">
         <label>Music <input id="music" type="range" min="0" max="100"></label>

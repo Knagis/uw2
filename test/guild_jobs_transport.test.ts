@@ -16,16 +16,17 @@ import { bank_balance, set_bank_balance } from "../src/game/main_exe/port/bank.t
 import { day_in_months, Job, job } from "../src/game/main_exe/port/job.ts";
 import { dice, drawn_target, fleet_room, level_of_way, port_level, usual_price } from "../src/game/main_exe/port/job_offers.ts";
 import { is_waited_for, own_offers } from "../src/game/main_exe/port/job_talks.ts";
-import { job_terms, job_terms_in_file } from "../src/game/main_exe/port/job_terms.ts";
+import { job_terms, job_terms_in_file, type JobTerms } from "../src/game/main_exe/port/job_terms.ts";
 import { market_sell_price } from "../src/game/main_exe/port/market_prices.ts";
 import { base_price_in } from "../src/game/main_exe/port/sellers.ts";
 import { goods_on_board, room_for_goods, ship_cargo_used } from "../src/game/main_exe/port/ships.ts";
 import { recent_jobs } from "../src/game/main_exe/port/recent_jobs.ts";
 import { Building } from "../src/game/main_exe/port/town.ts";
-import { drawn_transport, goods_for, payment_for_fewer, share_of, transport_terms } from "../src/game/main_exe/port/transport_offers.ts";
+import { drawn_transport, fame_for_lots, goods_for, payment_for_fewer, share_of, type Transport, transport_terms } from "../src/game/main_exe/port/transport_offers.ts";
 import { are_loaded } from "../src/game/main_exe/port/transports.ts";
 import { set_story_flag } from "../src/game/main_exe/story/script.ts";
 import { ways_to_ports } from "../src/game/main_exe/world/sea_distance.ts";
+import { FULL_FAME_FROM } from "../src/game/shared/rules.ts";
 import type { s32, u16, u32, u8 } from "../src/game/x86/int.ts";
 import { agree, game, goods_name, journal_entries, listen, move_to, options_off, port_called, port_name } from "./bot_game.ts";
 import { goes_to_sea, GUILD_MENU, has_fame, has_offers, into, into_guild, JOB_ASSIGNMENT, NOON, TOP } from "./guild_game.ts";
@@ -128,7 +129,9 @@ test("in every port: to a port as far away as the level says, with goods that fe
                 }
                 assert.ok(lots >= 30 && lots % 10 === 0 && lots <= [300, 1000, 1500, 2500, 3000][paid - 1]!, `${name}: ${lots}`);
                 assert.ok(lots === 30 || (lots * one.price <= 300_000 && lots <= 2 * fleet_room().room), `${name}: ${lots}`);
-                assert.deepEqual({ months: one.months, payment: one.payment, fame: one.fame }, transport_terms(lots, way, paid as u16));
+                const { fame: least, ...terms } = transport_terms(lots, way, paid as u16);
+                assert.deepEqual({ months: one.months, payment: one.payment, level: one.level }, { ...terms, level: paid });
+                assert.ok(one.fame >= least && one.fame <= fame_for_lots(paid as u16, 3000 as u16), name);
                 assert.ok(one.months * 30 >= 2 * way / 10, "twice the way at 10 cells a day");
                 targets.push(target);
             }
@@ -168,10 +171,54 @@ test("which goods: what the target doesn't sell and pays more for; else anything
 test("what a transport brings: gold for each lot and each day of the way, trade fame, twice the time", () => {
     const terms = ([lots, way, level]: readonly [number, number, number]): readonly number[] => Object.values(transport_terms(lots as u16, way as u16, level as u16));
     assert.deepEqual(([[200, 50, 1], [300, 80, 1], [900, 120, 2], [1450, 200, 3], [1750, 300, 4], [2200, 430, 5], [3000, 510, 5], [30, 90, 2], [1000, 9, 1]] as const).map(terms), [
-        [1, 5000, 100], [1, 7200, 100], [1, 54_000, 200], [2, 145_000, 350], [2, 262_500, 600], [3, 473_000, 1000], [4, 765_000, 1000], [1, 5000, 200], [1, 5000, 100],
+        [1, 5000, 100], [1, 7200, 100], [1, 54_000, 200], [2, 145_000, 350], [2, 262_500, 600], [3, 473_000, 1000], [4, 765_000, 1000], [1, 5000, 100], [1, 5000, 100],
     ]);
     assert.deepEqual([share_of(473_000 as s32, 1100 as u16, 2200 as u16), share_of(765_000 as s32, 2999 as u16, 3000 as u16), share_of(5000 as s32, 0 as u16, 200 as u16), share_of(5000 as s32, 1 as u16, 200 as u16)], [236_500, 764_700, 0, 0]);
     assert.deepEqual([payment_for_fewer(473_000 as s32, 1100 as u16, 2200 as u16), payment_for_fewer(54_000 as s32, 30 as u16, 900 as u16)], [236_500, 5000]);
+});
+
+test("the fame goes by the lots: half of that for as many goods to buy, and by those that the ships take", () => {
+    assert.deepEqual([30, 100, 200, 250, 350, 490, 500, 3000].map((lots) => [1, 2, 3, 4, 5].map((level) => fame_for_lots(level as u16, lots as u16))), [
+        [100, 100, 100, 100, 100], [100, 100, 140, 171, 200], [100, 200, 280, 342, 400], [100, 200, 350, 428, 500], [100, 200, 350, 600, 700], [100, 200, 350, 600, 980], [100, 200, 350, 600, 1000], [100, 200, 350, 600, 1000],
+    ]);
+    game(OPTION, function* (h) {
+        has_fame(TOP);
+        has_empty_hold(3000);
+        const some_here = (count: number): Transport[] => {
+            const ways = ways_to_ports();
+            return Array.from({ length: count }, (_, seed) => drawn_transport(seed as u16, ways, [])!);
+        };
+        const all = some_here(500), home = g.cur_port, dear: Transport[] = [];
+        for (let port: PortId = 0; port < PORT_SUPPLY_FIRST; port++) {
+            move_to(port);
+            g.cur_port_economy.commerce = 1000 as u16; // so that it has jobs of all levels
+            dear.push(...some_here(20).filter(({ level, lots }) => lots < FULL_FAME_FROM[level - 1]!));
+        }
+        move_to(home);
+        assert.ok(dear.length > 0 && [...all, ...dear].every(({ level, fame: brings }) => brings === fame_for_lots(level, 3000 as u16)), `${dear.length} have only fewer lots because these are so dear: all of the fame`);
+
+        /** The fame for a job for which the ships take so many lots. `change`: something happens to it before. */
+        const loaded = function* (room: number, change = (): void => {}): Script<number[]> {
+            recent_jobs.forget();
+            has_empty_hold(3000);
+            yield* takes_job(h, true, all.findIndex(({ level, lots }) => level === 5 && lots >= 900));
+            const { fame: agreed } = job;
+            change();
+            has_empty_hold(room);
+            yield* sees_trader(h, true);
+            const result = [agreed, job.amount, job.fame];
+            yield* asks_about_job(h, true);
+            return result;
+        };
+        assert.deepEqual(yield* loaded(600), [1000, 600, 1000]);
+        assert.deepEqual(yield* loaded(200), [1000, 200, 400]);
+        assert.deepEqual(yield* loaded(30), [1000, 30, 100]);
+        assert.deepEqual(yield* loaded(200, () => {
+            const { transport: { level: _, ...before }, ...terms } = job_terms.now! as Required<JobTerms>;
+            job_terms.agree({ ...terms, transport: before });
+        }), [1000, 200, 1000], "a job from before the fame went by the lots");
+        assert.deepEqual(yield* loaded(400, () => job.set({ fame: 700 })), [1000, 400, 700], "never more than agreed");
+    });
 });
 
 // ------------------------------------------------------------ taking it
@@ -184,7 +231,7 @@ test("the job from the Guild's list to the payment: loaded here, paid there, and
         const guild = yield* takes_job(h), target = job.target as PortId, name = port_name(target), goods = job.subject as GoodsId, lots = job.amount, { months } = job, { payment, transport } = job_terms.now!;
         assert.match(guild, new RegExp(`\\|Old Guild Worker\\| I've got a job for you\\. I need you to transport some goods from the port of Istanbul to ${name}\\. Will you take on this job\\?$`));
         assert.deepEqual([job.chapter, job.kind, g.snr_shared.subsection, job.port, on_board(), g.gold], [Job.transport, Job.transport, 0, istanbul, 0, gold]);
-        assert.deepEqual(job_terms.now, { kind: Job.transport, port: istanbul, about: target, payment, transport: { goods, lots, price: transport!.price } });
+        assert.deepEqual(job_terms.now, { kind: Job.transport, port: istanbul, about: target, payment, transport: { goods, lots, price: transport!.price, level: transport!.level } });
         assert.notEqual(journal_entries().at(-1)?.[0], LogKind.job_goods, "nothing is agreed yet");
         assert.equal(g.snr_shared_vars(21 as u16), Math.min(payment, 32_767));
         set_story_flag(0 as u8, true); // from an earlier job
@@ -874,13 +921,13 @@ test("only a transport that looks right comes out of a file, and only for the jo
         yield* has_goods_loaded(h);
         const good = job_terms_in_file.save() as { transport: { goods: number; lots: number; price: number } }, { transport } = good;
         assert.deepEqual(good, { v: 1, ...job_terms.now });
-        for (const bad of [{ ...good, about: PORT_SUPPLY_FIRST }, { ...good, transport: undefined }, { ...good, transport: 5 }, { ...good, transport: { ...transport, goods: GOODS_COUNT } }, { ...good, transport: { ...transport, lots: 10_001 } },
+        for (const bad of [{ ...good, about: PORT_SUPPLY_FIRST }, { ...good, transport: undefined }, { ...good, transport: 5 }, { ...good, transport: { ...transport, goods: GOODS_COUNT } }, { ...good, transport: { ...transport, lots: 10_001 } }, { ...good, transport: { ...transport, level: 6 } },
             { ...good, transport: { ...transport, price: 0x10000 } }, { ...good, payment: -1 }, { ...good, transport: { ...transport, lots: job.amount - 1 } }, { ...good, transport: { ...transport, goods: (transport.goods + 1) % GOODS_COUNT } }]) {
             job_terms.forget();
             job_terms_in_file.load(bad);
             assert.equal(job_terms.now, undefined, JSON.stringify(bad));
         }
-        for (const fits of [{ ...good, transport: { ...transport, lots: 10_000, price: 0xFFFF } }, good]) {
+        for (const fits of [{ ...good, transport: { ...transport, lots: 10_000, price: 0xFFFF } }, { ...good, transport: { goods: transport.goods, lots: transport.lots, price: transport.price } }, good]) {
             job_terms_in_file.load(fits);
             assert.deepEqual(job_terms_in_file.save(), fits);
         }

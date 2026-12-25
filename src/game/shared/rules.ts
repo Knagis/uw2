@@ -27,6 +27,9 @@ export const ECONOMY_A_LEVEL = 200;
 export const ONE_OFFER_IN = 10;
 /** So many days, one way, the jobs of levels 1 to 4 go. */
 export const DAYS_THERE: readonly u16[] = [8, 15, 24, 35];
+/** So many goods to buy or to take somewhere bring the full trade fame, by the level of the job: from level 2 on, about half of what an average ship of that step on the trade track carries. The ruler (option
+ * `royal_missions`) asks for at least as many. */
+export const FULL_FAME_FROM: readonly u16[] = [0, 200, 250, 350, 500];
 
 // ------------------------------------------------------------ option `dearer_ports`
 /** So many times as much gold the hero has to invest for the same support as in the original. 1: as much. */
@@ -47,7 +50,7 @@ export const OTHER_FAME_IN: u16 = 5, OTHER_FAME_PART: u16 = 4;
 export const PORTS_WANTED: readonly u16[] = [2, 3, 5];
 /** Discoveries that are worth so many points, by the title in the same way; the script knows a third number, but from CERTAIN_FROM on the ruler wants one certain discovery. */
 export const POINTS_WANTED: readonly u16[] = [50, 100], CERTAIN_FROM: u8 = 4;
-/** Goods for so many percent of the room that the fleet has beside water and food for so many days; one time in so many for one more ship. */
+/** Goods for so many percent of the room that the fleet has beside water and food for so many days; one time in so many for one more ship. At least FULL_FAME_FROM. */
 export const ROYAL_ROOM = { least: 80, most: 100, days_of_food: 10, ship_more_in: 5 } as const;
 /** But they never cost more than this, by the level of the mission, from 2 on. */
 export const ROYAL_COST: readonly s32[] = [50_000, 100_000, 200_000, 300_000];

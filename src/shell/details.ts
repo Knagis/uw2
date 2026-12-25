@@ -2,7 +2,7 @@
 // (shared/rules.ts), so the page and the game can't differ. Texts only; details_page.ts shows them.
 import type { OptionId } from "../game/main_exe/options.ts";
 import {
-    CERTAIN_FROM, DAYS_THERE, ECONOMY_A_LEVEL, LETTER_PERCENT, LEVELS_ABOVE, NEGOTIATION_PERCENT, ONE_OFFER_IN, OTHER_FAME_IN, PATRON_GOLD, POINTS_WANTED, PORTS_WANTED, ROYAL_COST, royal_level, ROYAL_PAYS, SHIPS, type ShipSteps, STEPS, SUPPORT_COSTS, third_of_titles,
+    CERTAIN_FROM, DAYS_THERE, ECONOMY_A_LEVEL, FULL_FAME_FROM, LETTER_PERCENT, LEVELS_ABOVE, NEGOTIATION_PERCENT, ONE_OFFER_IN, OTHER_FAME_IN, PATRON_GOLD, POINTS_WANTED, PORTS_WANTED, ROYAL_COST, royal_level, ROYAL_PAYS, SHIPS, type ShipSteps, STEPS, SUPPORT_COSTS, third_of_titles,
     TITLES, TRACKS, TREASURE_FAME, TREATY_PERCENT,
 } from "../game/shared/rules.ts";
 
@@ -65,6 +65,7 @@ const jobs: readonly Block[] = [
         rows: STEPS.map(({ fame, title }, i) => [String(i + 1), number(fame), TITLES[title] || NOTHING, number(i * ECONOMY_A_LEVEL), DAYS_THERE[i] === undefined ? `over ${DAYS_THERE.at(-1)}` : `up to ${DAYS_THERE[i]}`]),
     },
     `One job in ${in_words(ONE_OFFER_IN)} is a level higher, and one in ${in_words(ONE_OFFER_IN)} is lower.`,
+    `Goods that you buy or transport bring the full trade fame only if there are enough of them: ${listOf(FULL_FAME_FROM.slice(1).map((least, i) => `${number(least)} on level ${i + 2}`))}. Fewer bring less.`,
     "Pirates go by your piracy fame alone, with the same limits, and are never far away.",
 ];
 
@@ -86,7 +87,7 @@ const ruler: readonly Block[] = [
         }),
     },
     [
-        `Goods: about as much as your fleet can carry. You can bring them in parts. He pays ${ROYAL_PAYS}\u00A0% of what they cost.`,
+        `Goods: about as much as your fleet can carry, but at least ${number(FULL_FAME_FROM[1]!)} to ${number(FULL_FAME_FROM.at(-1)!)}, by your title. You can bring them in parts. He pays ${ROYAL_PAYS}\u00A0% of what they cost.`,
         "Discoveries: you get the fame that a collector would give you.",
         "By name: one certain discovery. A collector with whom you have a contract tells you more about it under Rumor. Selling it to one counts as giving up.",
         `Treasure: the Guild sends you to two towns for it. Beside the gold it brings ${number(TREASURE_FAME)} adventure fame.`,
