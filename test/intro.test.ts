@@ -7,6 +7,7 @@ import { after_main, type Programs } from "../src/game/launcher.ts";
 import { ProgramExit } from "../src/game/machine/exit.ts";
 import { launcher } from "../src/game/machine/launcher.ts";
 import { runningProgram } from "../src/game/machine/programs.ts";
+import { setLogosBegin } from "../src/game/machine/scene_trace.ts";
 import { screen } from "../src/game/machine/vga.ts";
 import { setOption } from "../src/game/main_exe/options.ts";
 import { gameFile } from "./dos-state.ts";
@@ -18,6 +19,7 @@ const programs: Programs = { open: gameFile("OPEN.EXE"), main: gameFile("MAIN.EX
 
 afterEach(() => {
     setOption("intro_one_key", false);
+    setLogosBegin(undefined);
 });
 
 /**
@@ -52,6 +54,16 @@ test("Esc in the logos skips the rest of the intro once they are over", () => {
     const player = new Player().plan({ at: 4_000, input: { key: ESC } }, { at: 23_000, input: { key: ENTER } });
     const { at } = untilTitleMenu(player);
     assert.ok(at > 23_000 && at < 29_000, `the title menu at ${at} ms`);
+});
+
+test("the first logo says that it begins, for the CD soundtrack; that is long before the game's music", () => {
+    const player = new Player().plan({ at: 4_000, input: { key: ESC } }, { at: 23_000, input: { key: ENTER } }), begins: number[] = [];
+    setLogosBegin(() => {
+        assert.ok(screen.readCopy().some((pixel) => pixel !== 0), "it is drawn, and still black");
+        begins.push(player.real);
+    });
+    untilTitleMenu(player);
+    assert.ok(begins.length === 1 && begins[0]! > 1_500 && begins[0]! < 3_500, begins.join());
 });
 
 test("option intro_one_key: any key or click, also in the logos, leads straight to the title menu", () => {

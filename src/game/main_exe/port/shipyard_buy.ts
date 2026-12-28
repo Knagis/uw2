@@ -28,11 +28,10 @@ import { CargoRows, ship_redistribute_leftover_2, with_cargo_rows } from "./carg
 import { fleet_draw_crew_list } from "./crew_table.ts";
 import { vendor_asks } from "./questions.ts";
 import { CardOf, ship_card_draw, shipyard_draw_durability, used_durability } from "./ship_card.ts";
-import { is_being_built, SHIP, SHIP_BEING_BUILT, ship_compact_slots, ship_list_free_slots, ship_name, ship_swap_slots } from "./ships.ts";
+import { SHIP, SHIP_BEING_BUILT, ship_compact_slots, ship_list_free_slots, ship_name, ship_swap_slots } from "./ships.ts";
 import { shipyard_capacity_control } from "./shipyard_remodel.ts";
 import {
-    HULL, in_gold, release_captain, report_sale, resale_value, shipyard_assign_captain, shipyard_select_ship_sell, shipyard_sell_tradein, shipyard_unload_tradein,
-    tens_with_hull,
+    HULL, in_gold, release_captain, report_sale, resale_value, ship_ready_here, shipyard_assign_captain, shipyard_select_ship_sell, shipyard_sell_tradein, shipyard_unload_tradein, tens_with_hull,
 } from "./shipyard_trade_in.ts";
 import { sells_to_hero } from "./ship_steps.ts";
 import { ui_refresh_panels } from "./side_panels.ts";
@@ -350,6 +349,9 @@ export function shipyard_cmd_new_ship(): void {
     g.shipyard_is_new_order = 1;
     g.shipyard_swap_slot = g.traded_in_ship = ID_NONE;
     const economy = g.cur_port_economy;
+    if (opt.gift_ship_place && economy.build_days === 0 && ship_ready_here() === undefined) {
+        economy.build_days = ID_NONE; // it is gone: then he can order another one
+    }
     if (economy.build_days !== ID_NONE) {
         shipyard_check_in_build();
         return;
@@ -391,23 +393,13 @@ export function shipyard_check_in_build(): void {
     vendor_says(Say.not_ready, days, days === 1 ? G.str_day_singular : G.str_day_plural);
 }
 
-/** Where the ship is that is being built in this port. */
-function built_here(): ShipSlotId {
-    for (let slot = 0; slot < SUPPLIES.count; slot++) {
-        if (supply_ptr(slot).captain === u8(g.cur_port | PORT_DOCK_FLAG) && is_being_built(ship_slot_ptr(slot))) {
-            return slot;
-        }
-    }
-    return 0;
-}
-
 /**
  * The new ship is ready. If the player takes it now, it sails with the fleet, perhaps in exchange for another ship. That one is sold together with its
- * crew and its cargo.
+ * crew and its cargo. If it isn't there, the original hands over the hero's first ship once more, and gives it another captain.
  * @addr 1E5F:DA80
  */
 export function shipyard_deliver_ship(): void {
-    const slot = built_here();
+    const slot = ship_ready_here() ?? 0;
     g.shipyard_target_slot = ID_NONE;
     vendor_says(Say.ready);
     dialog_vendor_say(Say.take_it_now);

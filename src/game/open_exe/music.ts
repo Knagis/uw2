@@ -11,7 +11,7 @@ const LAST_SONG = 0x17;
 /** How fast snd_music_stop_open fades. */
 const FADE = 0x14;
 
-/** The music of a CD comes later, if ever: the port has no CD drive, so g_cd_audio is never set. */
+/** The port has no CD drive, so g_cd_audio is never set. Its own CD soundtrack is played by the page (audio/cd_music.ts), and the game doesn't know about it. */
 function cd_music(): never {
     not_ported("0000:471A", "music from a CD");
 }
@@ -88,7 +88,7 @@ export function cd_init(): s16 {
 }
 
 /**
- * Plays the music from a CD if KOEI's is in the drive (3 to 12 tracks, tracks 2 and 3 where they are on it). There is none: g_cd_audio = 0, returns 0.
+ * Plays the music from a CD if KOEI's is in the drive (3 to 12 tracks, tracks 2 and 3 as long as on it). There is none: g_cd_audio = 0, returns 0.
  * @addr OPEN:0000:4742
  */
 export function cd_audio_init(): u16 {

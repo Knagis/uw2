@@ -12,6 +12,7 @@ import { FrontBuffer } from "../src/game/shared/front_buffer.ts";
 import { InputRing } from "../src/game/shared/input_ring.ts";
 import { Timings } from "../src/game/shared/timings.ts";
 import type { FromWorker, StartMessage } from "../src/game/shared/messages.ts";
+import type { MusicNow } from "../src/game/shared/music_now.ts";
 import type { Report } from "../src/game/shared/report.ts";
 import { readSaveFile } from "../src/game/shared/save_file.ts";
 import { gameFile } from "./dos-state.ts";
@@ -92,6 +93,10 @@ class Run {
             before = now;
         }
     }
+    /** What the page knows about the music. */
+    public get music(): MusicNow | undefined {
+        return this.news.flatMap((message) => ("music" in message ? [message.music] : [])).at(-1);
+    }
     public word(address: number, dgroup: number): number {
         return new DataView(this.memory, dgroup << 4, 0x10000).getUint16(address, true);
     }
@@ -114,6 +119,7 @@ test("the Worker makes a save file, hands over the running game, and another Wor
     assert.deepEqual(readSaveFile(saveFile), [], "there was none, so the game has made one");
 
     await titleMenu;
+    assert.equal(first.music?.song, 18, "the title menu's music");
     first.ring.send({ key: DOWN });
     await first.report(({ focus }) => focus?.item === 1);
     first.ring.watch(false);
@@ -141,6 +147,8 @@ test("the Worker makes a save file, hands over the running game, and another Wor
     first.ring.step(stands.irq0 - keptAt); // that's at the next timer interrupt
     assert.equal((await first.report(({ irq0 }) => irq0 !== keptAt)).irq0, stands.irq0);
     assert.equal(column(second), column(first));
+    assert.deepEqual([second.music?.song, second.music?.repeats], [11, true], "the music of Lisbon goes on");
+    assert.deepEqual([first.music?.song, first.music?.repeats], [11, true]);
     assert.equal(Buffer.compare(second.screen.take()!.pixels, first.screen.take()!.pixels), 0, "the same picture");
     await first.stop();
     assert.ok(second.news.every((message) => !("saveFile" in message)));

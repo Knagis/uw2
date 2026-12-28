@@ -197,6 +197,27 @@ test("a click is long enough for the game to notice, and its place is where it w
     assert.deepEqual(changes(500).map((change) => change.replace(/ after .*/, "")), ["1 at 300 240", "1 at 310 240", "0 at 310 240"]);
 });
 
+test("a quick finger: the game sees where it took hold of something, and where it let go", () => {
+    const { player, live } = start(new Player(), true);
+    /** The places and buttons that a game sees that asks for nothing but the mouse, for so many milliseconds, each with the time since the first one, in hundredths of a second. */
+    const seen = (ms: number): string[] => {
+        const found: string[] = [], from = live.now;
+        for (let last = ""; live.now < from + ms * CLOCKS_PER_SECOND / 1000;) {
+            const { y, buttons } = host.mouse(0x03), now = `${buttons} at ${y - 40}`;
+            if (now !== last) {
+                found.push(`${now}, ${Math.round((live.now - from) * 100 / CLOCKS_PER_SECOND)}`);
+                last = now;
+            }
+        }
+        return found;
+    };
+    const down = (y: number, buttons?: u8): [number, number, u8?] => (buttons === undefined ? [100, y] : [100, y, buttons]);
+    player.plan({ at: 0, mouse: down(100, 1) }, { at: 0, mouse: down(112) }, { at: 20, mouse: down(140) }, { at: 40, mouse: down(180) }, { at: 50, mouse: down(200, 0) });
+    assert.deepEqual(seen(400), ["1 at 100, 0", "1 at 112, 1", "1 at 140, 3", "1 at 180, 5", "1 at 200, 6", "0 at 200, 7"], "a drag ends when the finger goes up");
+    player.plan({ at: player.real, mouse: down(200, 1) }, { at: player.real + 50, mouse: down(203, 0) });
+    assert.deepEqual(seen(400), ["1 at 200, 0", "1 at 203, 20", "0 at 203, 21"], "a click that shakes lasts as long as any other");
+});
+
 test("the pointer goes to its corner when the mouse leaves the picture; neither that nor coming back is a movement", () => {
     const { player, live } = start(new Player(), true);
     const told: string[] = [];

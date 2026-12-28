@@ -12,7 +12,8 @@ import { host } from "../src/game/machine/host.ts";
 import { dac, screen } from "../src/game/machine/vga.ts";
 import { FrontBuffer, HEIGHT, WIDTH } from "../src/game/shared/front_buffer.ts";
 import type { SavedGame } from "../src/game/main_exe/live_game.ts";
-import { readSaveFile } from "../src/game/shared/save_file.ts";
+import { readExtras, writeExtras } from "../src/game/shared/save_extras.ts";
+import { hasSaveFileSize, readSaveFile, sameFile, withSettings } from "../src/game/shared/save_file.ts";
 import { loadGameFiles, withSaveFile, WrongFiles } from "../src/shell/files.ts";
 import { Arrow, arrowsAmong } from "../src/game/shared/arrows.ts";
 import { HeldArrows } from "../src/shell/arrows.ts";
@@ -22,11 +23,11 @@ import { type KeyPress, keyWord } from "../src/shell/keys.ts";
 import { GAME_FILES } from "../src/shell/manifest.ts";
 import { describeSaves } from "../src/shell/saves.ts";
 import { OpenPanels } from "../src/shell/open_panels.ts";
-import { kindIsOn, kindOf, KINDS, optionsOfKind } from "../src/shell/kinds.ts";
-import { beepsAtStart, loadSettings, saveSettings, type Settings, settingsAreKept } from "../src/shell/settings.ts";
+import { kindIsOn, kindOf, KINDS, optionsOfKind, wayOf } from "../src/shell/kinds.ts";
+import { beepsAtStart, fileToDownload, loadSettings, sameSettings, saveSettings, type Settings, settingsAreKept, settingsOfFile } from "../src/shell/settings.ts";
 import { answer, type Answering, Downloads, isFirstTab } from "../src/shell/keeping.ts";
 import { Cursor } from "../src/shell/cursor.ts";
-import { type OptionId, OPTION_TEXTS } from "../src/game/main_exe/options.ts";
+import { opt, type OptionId, OPTION_TEXTS } from "../src/game/main_exe/options.ts";
 import { gameFile } from "./dos-state.ts";
 import { goldenFolder } from "./golden.ts";
 import { TestDevice } from "./test-device.ts";
@@ -310,12 +311,12 @@ test("settings survive, the speeds too, and nonsense in their place does no harm
     const stored = new Map<string, string>();
     const storage = { getItem: (name: string) => stored.get(name) ?? null, setItem: (name: string, value: string) => void stored.set(name, value) };
     const atFirst = {
-        speed: 1, atSea: 1, music: 1, effects: 1, walkOn: true, smooth: false, clouds: false, mouse: true, pointerInPicture: false,
-        options: ["intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "click_walks_there", "click_beside_closes", "hover_selects", "keys_ignore_pointer", "number_pad_drag", "number_pad_steps", "name_keys_move", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around"],
+        speed: 1, atSea: 1, music: 1, effects: 1, cd: true, walkOn: true, smooth: false, clouds: false, mouse: true, pointerInPicture: false, begun: false,
+        options: ["intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "click_walks_there", "click_beside_closes", "hover_selects", "click_between_items", "keys_ignore_pointer", "number_pad_drag", "list_drag", "number_pad_steps", "name_keys_move", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around"],
     };
     assert.deepEqual(loadSettings(storage), atFirst);
-    saveSettings({ speed: 2, atSea: 4, music: 0.25, effects: 0, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, options: ["leap_year"] }, storage);
-    assert.deepEqual(loadSettings(storage), { speed: 2, atSea: 4, music: 0.25, effects: 0, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, options: ["leap_year"] });
+    saveSettings({ speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, options: ["leap_year"] }, storage);
+    assert.deepEqual(loadSettings(storage), { speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, options: ["leap_year"] });
     // what isn't the player's own choice for the automatic saves isn't kept: it depends on his saved games
     for (const [autoSave, kept] of [[undefined, false], [true, true], [false, false]] as const) {
         saveSettings({ ...atFirst, autoSave, options: ["auto_save"] }, storage);
@@ -329,6 +330,32 @@ test("settings survive, the speeds too, and nonsense in their place does no harm
     }
 });
 
+test("a downloaded KOUKAI2.DAT has the settings with it, and nothing else in it changes", () => {
+    const encode = (text: string): Uint8Array => new TextEncoder().encode(text), join = (...parts: Uint8Array[]): Uint8Array => Uint8Array.from(parts.flatMap((part) => [...part]));
+    const plain = gameFile("KOUKAI2.DAT"), atFirst = loadSettings(undefined), extras = { 3: { slot: 7, market_purse: { v: 1 } } };
+    const his: Settings = {
+        speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, autoSave: false, begun: true, options: ["leap_year", "menu_keys"],
+    };
+    assert.equal(settingsOfFile(plain), undefined, "a file of the DOS game has none");
+    for (const file of [plain, join(plain, writeExtras(extras))]) {
+        const downloaded = fileToDownload(file, his);
+        assert.ok(hasSaveFileSize(downloaded));
+        assert.deepEqual(settingsOfFile(downloaded), { ...his, options: (Object.keys(opt) as OptionId[]).filter((id) => his.options.includes(id)) });
+        assert.ok(sameSettings(settingsOfFile(downloaded)!, his) && !sameSettings(settingsOfFile(downloaded)!, atFirst));
+        assert.deepEqual(readExtras(downloaded.subarray(plain.length)), readExtras(file.subarray(plain.length)), "what the game's options keep");
+        assert.ok(sameFile(withSettings(downloaded, undefined), file), "without them it is the same file again");
+        assert.deepEqual(settingsOfFile(fileToDownload(downloaded, atFirst)), { ...atFirst, begun: true }, "the newest ones count");
+    }
+    assert.ok(sameSettings({ ...his, options: ["menu_keys", "auto_save", "leap_year"], autoSave: true }, his), "neither the order nor the automatic saves");
+
+    const later = join(plain, encode("UW2-PORT 2\n{}"));
+    assert.ok(sameFile(fileToDownload(later, his), later), "what a later version has written stays");
+    for (const nonsense of ["5", "null", "[1]", '"x"']) {
+        assert.equal(settingsOfFile(join(plain, encode(`UW2-PORT 1\n{"settings":${nonsense}}`))), undefined, nonsense);
+    }
+    assert.deepEqual(settingsOfFile(join(plain, encode('UW2-PORT 1\n{"settings":{"music":"loud","speed":3,"options":["no_such_option"]}}'))), { ...atFirst, begun: true });
+});
+
 test("the switches for all options of a kind: what is on, and all or nothing stays so when a new version has more options", () => {
     const stored = new Map<string, string>();
     const storage = { getItem: (name: string) => stored.get(name) ?? null, setItem: (name: string, value: string) => void stored.set(name, value) };
@@ -337,7 +364,7 @@ test("the switches for all options of a kind: what is on, and all or nothing sta
     const atFirst = loadSettings(storage);
     assert.deepEqual(states(atFirst), { ...none, controls: true });
     assert.deepEqual(states({ ...atFirst, walkOn: false }), { ...none, controls: undefined }, "smooth walking belongs to the controls");
-    assert.deepEqual(states({ ...atFirst, options: ["detailed_land"], walkOn: false }), { ...none, visuals: true });
+    assert.deepEqual(states({ ...atFirst, options: ["detailed_land", "ship_directions"], walkOn: false }), { ...none, visuals: true });
     const blurred: Settings = { ...atFirst, smooth: true, clouds: true, pointerInPicture: true };
     assert.deepEqual(states(blurred), { ...none, controls: true }, "the rest of Picture belongs to none");
     assert.deepEqual(states({ ...atFirst, options: ["auto_save"], walkOn: false }), none, "the automatic saves have a switch of their own only");
@@ -360,6 +387,19 @@ test("the switches for all options of a kind: what is on, and all or nothing sta
     const [[name, text]] = [...stored] as [[string, string]];
     stored.set(name, JSON.stringify({ ...JSON.parse(text) as object, off: [] }));
     assert.deepEqual(loadSettings(storage).options, [], "no controls: none of a new version either");
+});
+
+test("the welcome screen offers first how the player has played: modern to a new one, else everything, nothing, or his own choice", () => {
+    const atFirst = loadSettings(undefined), all = KINDS.flatMap(({ kind }) => optionsOfKind(kind));
+    assert.equal(wayOf(atFirst, true), "modern");
+    assert.equal(wayOf(atFirst, false), "custom", "he has left the switches as they were");
+    assert.equal(wayOf({ options: all, walkOn: true }, false), "modern");
+    assert.equal(wayOf({ options: [...all, "auto_save"], walkOn: true }, false), "modern", "the automatic saves belong to none");
+    for (const isNew of [true, false]) {
+        assert.equal(wayOf({ options: [], walkOn: false }, isNew), "original");
+        assert.equal(wayOf({ options: all, walkOn: false }, isNew), "custom");
+        assert.equal(wayOf({ options: [...atFirst.options, "leap_year"], walkOn: true }, isNew), "custom", "he has switched something on");
+    }
 });
 
 test("KOEI's beep at the start, unless option launcher_beep is on, which the fixes switch on", () => {

@@ -142,12 +142,13 @@ export function tavern_patron_intro(): s16 {
 
 // ------------------------------------------------------------ jobs that end here
 const MAP_PRICE = 1000;
-const MAP_KNOWN = 0x20; // discovery_t.flags: the hero knows where to look for it
+const MAP_KNOWN = 0x20, DUG_UP = 0x10; // discovery_t.flags: the hero knows where to look for it, and has found it
 
-/** The guest sells the map of the treasure that the hero looks for. @addr 1E5F:833A */
+/** The guest sells the map of the treasure that the hero looks for. When he has dug it up, the map is gone, and the guest has another one: option `treasure_map_once`. @addr 1E5F:833A */
 export function tavern_patron_sell_treasure_map(): void {
     const map = u8(job.subject - ITEM_TREASURE_COUNT);
-    if (find_in_inventory(map) !== -1) {
+    const is_dug_up = (discovery_ptr(item_ptr(map).stat).flags & DUG_UP) !== 0;
+    if (find_in_inventory(map) !== -1 || (opt.treasure_map_once && is_dug_up)) {
         says(879);
         return;
     }
@@ -218,7 +219,10 @@ export function tavern_patron_debtor(): s16 {
 
 const ANOTHER_GUEST: s16 = -1;
 
-/** If this is the person for the hero's job, nothing else is talked about. Returns what the command returns then, or ANOTHER_GUEST. */
+/**
+ * If this is the person for the hero's job, nothing else is talked about. Returns what the command returns then, or ANOTHER_GUEST. Before the Bank has said who the debtor is, that's whoever has the number
+ * from an earlier job, and he pays: option `debtor_named_first`.
+ */
 function about_job(): s16 {
     if (job.chapter === 0 || g.tavern_patron_id !== u8(job.target)) {
         return ANOTHER_GUEST;
@@ -229,7 +233,8 @@ function about_job(): s16 {
         ui_window_close();
         return 1;
     }
-    return job.kind === Job.debt && job.subject !== 0 ? meet_debtor() ?? tavern_patron_debtor() : ANOTHER_GUEST;
+    const is_anybody = opt.debtor_named_first && job.is_debtor_unknown;
+    return job.kind === Job.debt && job.subject !== 0 && !is_anybody ? meet_debtor() ?? tavern_patron_debtor() : ANOTHER_GUEST;
 }
 
 // ------------------------------------------------------------ the menu for a guest

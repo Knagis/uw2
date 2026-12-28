@@ -3,25 +3,27 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { g } from "../src/game/gen/globals.ts";
 import type { ShipSlotId, ShipTypeId } from "../src/game/gen/ids.ts";
-import { DOCK_SLOTS, FLEET_SHIPS, ID_NONE, MATES_MOST, PORT_DOCK_FLAG, SHIP_TEMPLATE_FIRST, SLOT_DOCK_FIRST } from "../src/game/gen/limits.ts";
+import { DOCK_SLOTS, FLEET_SHIPS, FLEETS_PER_NATION, ID_NONE, MATES_MOST, PORT_DOCK_FLAG, SHIP_TEMPLATE_FIRST, SLOT_DOCK_FIRST } from "../src/game/gen/limits.ts";
 import { setStandIn } from "../src/game/machine/exit.ts";
 import { type GameEvent, setGameListener } from "../src/game/machine/game_events.ts";
 import { host } from "../src/game/machine/host.ts";
 import { ds } from "../src/game/machine/mem.ts";
 import { setFocusChanged } from "../src/game/machine/menu_trace.ts";
-import { plainText } from "../src/game/machine/text_trace.ts";
+import { plainText, setTextShown } from "../src/game/machine/text_trace.ts";
 import { Post } from "../src/game/main_exe/core/crew.ts";
 import { game_set_hero_record_ptrs } from "../src/game/main_exe/core/hero.ts";
 import { game_load_world_data } from "../src/game/main_exe/core/newgame.ts";
-import { person_ptr, port_economy_ptr, port_ptr, ship_ptr, ship_slot_ptr, supply_ptr, used_ships_ptr } from "../src/game/main_exe/core/tables.ts";
+import { nation_ptr, person_ptr, port_economy_ptr, port_ptr, ship_ptr, ship_slot_ptr, supply_ptr, used_ships_ptr } from "../src/game/main_exe/core/tables.ts";
 import { type OptionId, setOption } from "../src/game/main_exe/options.ts";
-import { harbor_cmd_rename_port, harbor_cmd_sail } from "../src/game/main_exe/port/harbor.ts";
+import { harbor_cmd_rename_port, harbor_cmd_sail, harbor_main } from "../src/game/main_exe/port/harbor.ts";
 import { harbor_cmd_supply } from "../src/game/main_exe/port/harbor_supply.ts";
-import { fleet_count_active_ships, is_being_built, is_ship, SHIP, SHIP_BEING_BUILT, ship_name } from "../src/game/main_exe/port/ships.ts";
+import { harbor_dock_menu, harbor_moor_commission } from "../src/game/main_exe/port/moor.ts";
+import { fleet_count_active_ships, is_being_built, is_free, is_ship, SHIP, SHIP_BEING_BUILT, ship_name, ship_remove } from "../src/game/main_exe/port/ships.ts";
 import { shipyard_cmd_invest } from "../src/game/main_exe/port/shipyard.ts";
 import { shipyard_cmd_new_ship, shipyard_cmd_used_ship } from "../src/game/main_exe/port/shipyard_buy.ts";
 import { shipyard_cmd_sell } from "../src/game/main_exe/port/shipyard_trade_in.ts";
 import { Building } from "../src/game/main_exe/port/town.ts";
+import { u8 } from "../src/game/x86/int.ts";
 import { startGame } from "./game-state.ts";
 import { Typist } from "./typist.ts";
 
@@ -29,7 +31,7 @@ const [ENTER, ESC, DOWN, RIGHT] = [0x1C0D, 0x011B, 0x5000, 0x4D00] as const;
 const [YES, NO, TALK] = [ENTER, ESC, ENTER];
 const HERO = 3, HANS = 77, PORT = 5, CULVERIN = 4;
 const NAO = 8, GALLEON = 10;
-const OPTIONS: readonly OptionId[] = ["new_ship_full_slots", "ship_haggle_esc", "trade_in_guns", "trade_in_record", "trade_in_delivery", "rename_port_esc"];
+const OPTIONS: readonly OptionId[] = ["new_ship_full_slots", "ship_haggle_esc", "trade_in_guns", "trade_in_record", "trade_in_delivery", "rename_port_esc", "gift_ship_place", "defector_helpers"];
 
 const typed = (text: string): number[] => [...text].map((c) => (c === "\r" ? ENTER : c.charCodeAt(0)));
 const dock_slots: readonly ShipSlotId[] = Array.from({ length: DOCK_SLOTS.count }, (_, i) => SLOT_DOCK_FIRST + i);
@@ -255,6 +257,80 @@ test("... with the option it takes the place of another one, and everybody keeps
     assert.deepEqual(dock_slots.map(ship_name), dock_slots.map((slot) => `D${slot}`));
 });
 
+const ELSEWHERE = 20;
+/** Nine ships, and in the last place of the fleet the ruler's gift, which waits in the Shipyard of another port. The hero has a ship in the dock here, and a mate for it. */
+function gift_waits(): void {
+    next_record = 0;
+    for (let i = 0; i < FLEET_SHIPS - 1; i++) {
+        const captain = i === 0 ? HERO : 40 + i;
+        if (i > 0) {
+            mate(captain, i, Post.captain);
+        }
+        ship(i, captain, `F${i}`);
+    }
+    ship(9, ELSEWHERE | PORT_DOCK_FLAG, "Gift", SHIP_BEING_BUILT);
+    ship(11, PORT | PORT_DOCK_FLAG, "Moored");
+    mate(60, 0, Post.navigator);
+    port_economy_ptr(ELSEWHERE).build_days = 0;
+}
+function goes_to(port: number): void {
+    g.cur_port = port;
+    g.cur_port_economy = port_economy_ptr(port);
+}
+const at = (slot: ShipSlotId): readonly [string, number, boolean] => [ship_name(slot), supply_ptr(slot).captain, is_being_built(ship_slot_ptr(slot))];
+const said = (id: number, run: () => void): boolean => {
+    let heard = false;
+    setTextShown(({ source }) => {
+        heard ||= source?.kind === "message" && source.number === id;
+    });
+    run();
+    setTextShown(undefined);
+    return heard;
+};
+
+test("the place of the ruler's ship: a ship from the dock takes it, and the Shipyard hands over the flagship", () => {
+    gift_waits();
+    type(ENTER, ENTER, YES, TALK);
+    harbor_dock_menu();
+    harbor_moor_commission();
+    assert.deepEqual([at(9), at(11)], [["Moored", 60, false], ["Gift", PORT | PORT_DOCK_FLAG, true]]);
+
+    goes_to(ELSEWHERE);
+    ship_remove(8); // its captain is free
+    type(TALK, YES);
+    shipyard_cmd_new_ship();
+    assert.ok(events.some((event) => event.kind === "shipDelivered" && event.name === "F0"));
+    assert.equal(port_economy_ptr(ELSEWHERE).build_days, ID_NONE);
+    assert.equal(at(11)[0], "Gift");
+    assert.deepEqual(at(7), ["F0", 48, false]); // F8's captain
+
+    // with the option such a lost ship is found
+    port_economy_ptr(ELSEWHERE).build_days = 0;
+    mate(61, 9, Post.navigator);
+    setOption("gift_ship_place", true);
+    type(TALK, YES);
+    shipyard_cmd_new_ship();
+    assert.deepEqual(at(9), ["Gift", 61, false]);
+    assert.equal(is_free(ship_slot_ptr(11)), true);
+});
+test("... with the option the harbor has no place, and the ruler's ship gets a captain", () => {
+    setOption("gift_ship_place", true);
+    gift_waits();
+    type(TALK);
+    harbor_dock_menu();
+    harbor_moor_commission();
+    assert.deepEqual([at(9)[0], at(11)[0]], ["Gift", "Moored"]);
+    goes_to(ELSEWHERE);
+    type(TALK, YES);
+    shipyard_cmd_new_ship();
+    assert.deepEqual([at(0), at(9)], [["F0", HERO, false], ["Gift", 60, false]]);
+
+    // nobody has it any more: the Shipyard takes a new order
+    port_economy_ptr(ELSEWHERE).build_days = 0;
+    type(TALK, ESC);
+    assert.ok(!said(250, shipyard_cmd_new_ship), "no ship is ready");
+    assert.equal(port_economy_ptr(ELSEWHERE).build_days, ID_NONE);
+});
 test("selling ships is reported with their names and the gold", () => {
     two_ships();
     type(DOWN, ENTER, YES, YES, YES, YES, TALK);
@@ -286,6 +362,30 @@ test("setting sail is reported with the days that the supplies last", () => {
     type(YES);
     assert.equal(harbor_cmd_sail(), 1);
     assert.deepEqual(events.map((e) => ({ ...e, time: undefined })), [{ kind: "portLeft", port: PORT, days: 15, time: undefined }]);
+});
+
+test("option defector_helpers: after Defect the guards at the Harbor go home by the ties with the hero's new nation", () => {
+    const [OLD, NEW, OWNER, BLOCKADE, EARLY] = [0, 1, 2, 0x10, 16];
+    port_ptr(PORT).flags = u8((port_ptr(PORT).flags & 0xF8) | OWNER);
+    person_ptr(HERO).fleet = OLD * FLEETS_PER_NATION;
+    g.hero.nation_flags = u8((g.hero.nation_flags & 0xF0) | NEW);
+    g.time_tick = EARLY;
+    const [waving_man, door] = [g.town_actors(4), g.building_entrances.e(Building.market)];
+    /** Do they ever go home, in many visits, if the port's nation blockades this one? */
+    const go_home = (blockaded: number): boolean => {
+        for (const nation of [OLD, NEW]) {
+            nation_ptr(OWNER).set_diplomacy(nation, nation === blockaded ? BLOCKADE : 0);
+        }
+        return Array.from({ length: 40 }).some(() => {
+            Object.assign(waving_man, { x: ID_NONE, y: ID_NONE });
+            type(ESC);
+            harbor_main();
+            return waving_man.x === u8(door.x + 2);
+        });
+    };
+    assert.deepEqual([go_home(OLD), go_home(NEW)], [true, false]);
+    setOption("defector_helpers", true);
+    assert.deepEqual([go_home(OLD), go_home(NEW)], [false, true]);
 });
 
 test("a screen reader says whose supplies the cursor is on", () => {

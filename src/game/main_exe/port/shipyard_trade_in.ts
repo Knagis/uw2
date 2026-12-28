@@ -3,7 +3,7 @@
 // g.shipyard_swap_slot, g.shipyard_target_slot and g.shipyard_captain.
 import { g } from "../../gen/globals.ts";
 import type { ShipSlotId } from "../../gen/ids.ts";
-import { CARGO_PLACES, FLEET_SHIPS, ID_NONE, MATES_MOST, SLOT_DOCK_FIRST } from "../../gen/limits.ts";
+import { CARGO_PLACES, FLEET_SHIPS, ID_NONE, MATES_MOST, PORT_DOCK_FLAG, SLOT_DOCK_FIRST, SUPPLIES } from "../../gen/limits.ts";
 import type { ShipType, Supply } from "../../gen/types.ts";
 import { uint_min } from "../../kl/math.ts";
 import { mem_fill } from "../../kl/str.ts";
@@ -12,7 +12,7 @@ import { idiv16, s16, type s32, u16, u8 } from "../../x86/int.ts";
 import { ldiv, lmul } from "../../x86/longmath.ts";
 import { crew_say_first_mate_first, Post } from "../core/crew.ts";
 import { text_print_message } from "../core/messages.ts";
-import { person_ptr, ship_ptr, ship_slot_ptr, ship_type_ptr, supply_ptr } from "../core/tables.ts";
+import { person_ptr, port_economy_ptr, ship_ptr, ship_slot_ptr, ship_type_ptr, supply_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
 import { choose_from_list, List } from "../ui/list.ts";
 import { ui_yes_no } from "../ui/menu.ts";
@@ -22,7 +22,7 @@ import { CARGO_ROWS, CargoRows, Kind } from "./cargo_dialog.ts";
 import { receive_gold } from "./gold.ts";
 import { first_mate_asks, vendor_asks } from "./questions.ts";
 import { ship_card_of_slot } from "./ship_card.ts";
-import { fleet_count_active_ships, GUN_KIND, is_free, ship_cargo_used, ship_list_not_hero_captained, ship_name, ship_remove } from "./ships.ts";
+import { fleet_count_active_ships, GUN_KIND, is_being_built, is_free, ship_being_built_here, ship_cargo_used, ship_list_not_hero_captained, ship_name, ship_remove } from "./ships.ts";
 import { port_rate_average, ui_refresh_panels } from "./side_panels.ts";
 
 /** Messages. */
@@ -205,10 +205,27 @@ function gives_up_flagship(ask_new_one: boolean): boolean {
 }
 
 /**
+ * The ship that is ready in this port. Moor > Commission in another port can have taken its place in the fleet; then it is in a dock and marked as waiting there, where nothing was ordered, and with option
+ * `gift_ship_place` it is found again.
+ */
+export function ship_ready_here(): ShipSlotId | undefined {
+    const here = ship_being_built_here();
+    if (here !== undefined || !opt.gift_ship_place) {
+        return here;
+    }
+    for (let slot: ShipSlotId = 0; slot < SUPPLIES.count; slot++) {
+        if (is_being_built(ship_slot_ptr(slot)) && port_economy_ptr(u8(supply_ptr(slot).captain & ~PORT_DOCK_FLAG)).build_days === ID_NONE) {
+            return slot;
+        }
+    }
+    return undefined;
+}
+
+/**
  * Who sails one more ship, and where in the fleet is room for it? Sets g.shipyard_captain and g.shipyard_target_slot. If nobody is free or there are
  * ten ships, the player must give one of them in part payment. Returns 0 if he doesn't want to. If a ship that is being built has
- * the last place (see option new_ship_full_slots), g.shipyard_target_slot stays ID_NONE: right for that ship, which can stay there, but a used ship
- * is written somewhere into memory then.
+ * the last place (see options `new_ship_full_slots` and `gift_ship_place`), g.shipyard_target_slot stays ID_NONE: right for that ship, which can stay there, but a used ship
+ * is written somewhere into memory then, and a new one that was built in a dock stays in it, where nobody finds it again.
  * @addr 1E5F:D9E9
  */
 export function shipyard_assign_captain(): s16 {
@@ -218,8 +235,9 @@ export function shipyard_assign_captain(): s16 {
         vendor_says(Say.no_mate);
         needs_trade_in = true;
     }
-    const place = free_place();
-    const no_place = opt.new_ship_full_slots && place === undefined && g.shipyard_is_new_order === 0;
+    const place = free_place(), is_used = g.shipyard_is_new_order === 0;
+    const is_missing = is_used ? opt.new_ship_full_slots || opt.gift_ship_place : opt.gift_ship_place && !is_in_fleet(ship_ready_here());
+    const no_place = place === undefined && is_missing;
     if (fleet_count_active_ships() === FLEET_SHIPS || no_place) {
         needs_trade_in = true;
     }
@@ -231,6 +249,8 @@ export function shipyard_assign_captain(): s16 {
     g.shipyard_target_slot = place ?? g.shipyard_target_slot;
     return 1;
 }
+
+const is_in_fleet = (slot: ShipSlotId | undefined): boolean => (slot ?? SLOT_DOCK_FIRST) < SLOT_DOCK_FIRST;
 
 /** The first place in the fleet without a ship, also without one that is being built. */
 function free_place(): ShipSlotId | undefined {

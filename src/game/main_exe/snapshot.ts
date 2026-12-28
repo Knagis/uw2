@@ -17,6 +17,7 @@ import { speakers } from "../machine/speakers.ts";
 import { dac, type RegisterValues, screen, vga } from "../machine/vga.ts";
 import { shown_on_map } from "./battle/battle_scene.ts";
 import { locals, type LocalsState, type ResumePoint } from "./core/resume.ts";
+import { merchants_given_up } from "./battle/given_up.ts";
 import { job_terms } from "./port/job_terms.ts";
 import { market_month } from "./port/market_month.ts";
 import { port_notes } from "./port/port_notes.ts";
@@ -72,13 +73,15 @@ interface Parts {
     recent_jobs: ReturnType<typeof recent_jobs.save>;
     /** Option `royal_missions`: what the ruler wants, and the last refusal that he has overlooked. */
     royal: ReturnType<typeof royal.save>;
+    /** Option `merchant_gives_up_fame`: who has already given up this month. */
+    merchants_given_up: ReturnType<typeof merchants_given_up.save>;
 }
 
 export const PARTS: { readonly [K in keyof Parts]: Saves<Parts[K]> } = {
     memory: { save: () => ram.readCopy(0, RAM_SIZE), restore: (memory) => ram.write(0, memory) },
     palette: { save: () => dac.readCopy(), restore: (levels) => dac.write(levels) },
     screen, vga, dos, dosMemory, ems, locals, assets, text_pen, shown_sprites, shown_on_map, gfxContext, itemLabels, speakers, shown_pictures, slot_memory, wheel_reading,
-    chart_cursor, market_month, job_terms, port_notes, recent_jobs, royal,
+    chart_cursor, market_month, job_terms, port_notes, recent_jobs, royal, merchants_given_up,
 };
 
 /** H, S: the states of the device behind `host` and of the sound driver. */

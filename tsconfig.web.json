@@ -19,7 +19,7 @@
         "noFallthroughCasesInSwitch": true,
         "noImplicitOverride": true
     },
-    "include": ["src", "scripts/browser/in_page.ts"], // the second one runs in the page too, for the browser test
+    "include": ["src", "scripts/browser/in_page.ts", "scripts/texts/editor.ts", "scripts/texts/proposals.ts", "scripts/texts/in_page.ts"], // these run in the page too, for the browser test and for writing texts
     "exclude": ["src/game"], // the game thread: tsconfig.game.json
     "references": [{ "path": "./tsconfig.game.json" }]
 }

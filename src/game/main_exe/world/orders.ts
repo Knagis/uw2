@@ -1,13 +1,14 @@
 // What the computer's fleets have to do, and where they go for it (JohanLi's fleet-objectives.md). Merchants invest and trade; convoys and voyaging
 // fleets guard them or attack those of their nation's enemy. All of them go home in between.
 import { g } from "../../gen/globals.ts";
-import type { FleetId, PersonId, PortId } from "../../gen/ids.ts";
+import type { FleetId, NationId, PersonId, PortId } from "../../gen/ids.ts";
 import { FLEET_PIRATE_FIRST, FLEETS_PER_NATION, ID_NONE } from "../../gen/limits.ts";
 import { type Fleet, WorldPos } from "../../gen/types.ts";
 import { rand_n } from "../../kl/math.ts";
 import { withBuffer } from "../../machine/stack.ts";
 import { type s16, type u16, u8, shr16 } from "../../x86/int.ts";
 import { fame_ptr, fleet_ptr, nation_ptr, person_ptr, port_ptr } from "../core/tables.ts";
+import { opt } from "../options.ts";
 import { own_nation } from "../port/controller.ts";
 import { destination, FleetFlag, FleetKind, forget_route, kind_of, Order, nation_of, type Place, position, set_place } from "./fleets.ts";
 import { nav_water_beside_port, PLACES_BESIDE_PORT, sea_in_loaded_window } from "./local_route.ts";
@@ -149,6 +150,21 @@ export function fleet_recompute_course(fleet: Fleet): void {
     }
 }
 
+/**
+ * One of the first five fleets of this nation: that of a hero or rival, or merchants. The hero's is always one of the nation for which he has begun, also after Defect. Option `defector_helpers`: it stands
+ * for the first one of the nation that he serves now, and his old one has only its merchants.
+ */
+function hero_or_merchants(nation: NationId): FleetId {
+    const fleet: FleetId = u8(nation * FLEETS_PER_NATION + rand_n(5));
+    if (!opt.defector_helpers || kind_of(fleet) !== 0) {
+        return fleet;
+    }
+    if (nation === own_nation()) {
+        return g.hero.fleet;
+    }
+    return fleet === g.hero.fleet ? u8(fleet + rand_n(4) + FleetKind.merchants) : fleet;
+}
+
 /** Which fleet an attack is for: the hero's, or a random one of the nation's enemy. Undefined: the nation attacks nobody this month. */
 function pick_prey(): FleetId | undefined {
     const nation = nation_ptr(g.port_fleet_nation);
@@ -160,7 +176,7 @@ function pick_prey(): FleetId | undefined {
             return g.hero.fleet;
         case Policy.attack_stronger:
         case Policy.pirates_hunt_others:
-            return fame_ptr(g.hero_id).title <= 2 ? one_of(FleetKind.merchants, 4) : one_of(0, 5); // now also the fleet of a hero or rival
+            return fame_ptr(g.hero_id).title <= 2 ? one_of(FleetKind.merchants, 4) : hero_or_merchants(enemy);
         case Policy.attack_weaker:
             return one_of(FleetKind.convoy, 2);
         case Policy.hunt_pirates:

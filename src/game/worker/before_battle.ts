@@ -1,5 +1,5 @@
 // Keeps the last day at sea, so that a player who has lost a battle can go back to before it (decomp repo, docs/port/slice4/README.md 7.6). The page has to keep that moment: this Worker may be gone
-// when the battle is lost, because the page was closed in the meantime.
+// when the battle is lost, because the page was closed in the meantime. It also tells the page when a game has ended in another way: then there is nothing left to go on with.
 import { g } from "../gen/globals.ts";
 import type { Fleet } from "../gen/types.ts";
 import { type GameEvent, setGameListener } from "../machine/game_events.ts";
@@ -26,6 +26,8 @@ export interface BattleListener {
     readonly began: (game: SavedGame, place: Place) => void;
     /** He has lost it, and the original has shown how the game ends. Now the title menu comes. */
     readonly lost: () => void;
+    /** The game has ended in another way, e.g. by End Game, and the title menu comes. */
+    readonly over: () => void;
 }
 
 export class BeforeBattle {
@@ -34,6 +36,8 @@ export class BeforeBattle {
     /** The oldest first; or only one in a town. */
     #moments: Moment[] = [];
     #is_lost = false;
+    /** Has the running game come to a moment from which it can go on? */
+    #has_begun = false;
 
     public constructor(game: LiveGame, tell: BattleListener) {
         this.#game = game;
@@ -44,6 +48,7 @@ export class BeforeBattle {
     /** Call it at every moment from which the game can go on (LiveGame.onResumable). */
     public look(): void {
         const { lastGame: now } = this.#game, from = now?.snapshot.from;
+        this.#has_begun = true;
         if (!now || from === "battle") {
             return;
         }
@@ -68,11 +73,11 @@ export class BeforeBattle {
                 this.#is_lost = event.reason === Ending.defeated;
                 break;
             case "titleMenu":
-                if (this.#is_lost) {
-                    this.#is_lost = false;
+                if (this.#is_lost || this.#has_begun) {
                     this.#forget();
-                    this.#tell.lost();
+                    this.#tell[this.#is_lost ? "lost" : "over"]();
                 }
+                this.#is_lost = this.#has_begun = false;
         }
     }
 

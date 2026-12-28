@@ -93,6 +93,7 @@ test("every part comes back, also what the game seldom leaves behind", () => {
         port_notes: { won: [2, 17], gold: [[17, 40_000]] },
         recent_jobs: [{ kind: 2, about: 28 }, { kind: 3, about: 5 }, { kind: 6, about: 17 }],
         royal: { mission: { kind: 10, about: 72, near: 81 }, overlooked: { year: 22, month: 4 } },
+        merchants_given_up: { year: 22, month: 5, fleets: [3, 17] },
     } satisfies Omit<typeof parts, "memory" | "screen" | "palette">);
     host.int1c = null;
     restoreSnapshot(strange, none, none);

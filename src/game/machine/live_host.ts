@@ -51,6 +51,10 @@ const seconds = (n: number): number => Math.trunc(n * CLOCKS_PER_SECOND);
  * would never notice. And when it has noticed the release, it may ask where that was.
  */
 const CLICK_LASTS = seconds(0.2), RELEASE_LASTS = seconds(0.05);
+/** The pointer stays so long where a button was pressed, and with the button still pressed where it's released: a finger is quick, and the game shall see where it took hold of something and where it let go. */
+const PLACE_LASTS = seconds(0.01);
+/** A pointer that has gone so many pixels with a button pressed drags something. */
+const DRAGS_FROM = 8;
 /** A list goes on while the mouse holds an arrow of its scroll bar: for the first time after so many clocks, then this often. See Device.scrolled. */
 const SCROLLS_AFTER = seconds(0.35), SCROLLS_EVERY = seconds(0.033);
 /** The stick walks straight while it is at most so far from an axis: tan 15°. */
@@ -125,6 +129,8 @@ export class LiveHost implements Device {
     /** When the player pressed the last button, and the clock before which the game gets nothing new. */
     #pressedAt = -Infinity;
     #busyUntil = 0;
+    /** Where that was, as `mouseAt`. */
+    #pressedPlace = ELSEWHERE;
     /** What the game gets next may have come while a click had to last: that is no delay to speak of. */
     #waited = false;
     /** A button that was released too early for the game: it and everything behind it waits. */
@@ -588,8 +594,9 @@ export class LiveHost implements Device {
             this.#apply({ saveDue: true });
         }
         const { mouseAt } = this.#input;
-        if (mouseAt !== undefined && mouseAt !== this.#mouseAt && this.#clock.now >= this.#busyUntil) {
-            this.#point(mouseAt, this.#mouse?.buttons ?? 0);
+        const buttons = this.#mouse?.buttons ?? 0, stays = buttons !== 0 && this.#clock.now < this.#pressedAt + PLACE_LASTS;
+        if (mouseAt !== undefined && mouseAt !== this.#mouseAt && this.#clock.now >= this.#busyUntil && !stays) {
+            this.#point(mouseAt, buttons);
         }
         this.#waited &&= this.#clock.now < this.#busyUntil;
         if (this.#stepDone) {
@@ -680,16 +687,30 @@ export class LiveHost implements Device {
     #click(input: Extract<Input, { readonly x: u16 }>): void {
         const { now } = this.#clock, before = this.#mouse?.buttons ?? 0;
         input = this.#withoutAskingButton(input, before);
-        const { buttons } = input;
-        if ((before & ~buttons) !== 0 && now < this.#pressedAt + CLICK_LASTS) {
-            this.#early = input;
-            this.#busyUntil = this.#pressedAt + CLICK_LASTS;
-            return;
+        const { buttons } = input, place = mousePlace(input.x, input.y);
+        if ((before & ~buttons) !== 0) {
+            const until = this.#pressedAt + (this.#drags(input) ? PLACE_LASTS : CLICK_LASTS);
+            if (now < until || place !== this.#mouseAt) {
+                this.#early = input;
+                this.#busyUntil = Math.max(until, now);
+                if (now >= until) { // first the place alone
+                    this.#point(place, before);
+                    this.#busyUntil = now + PLACE_LASTS;
+                }
+                return;
+            }
         }
         if ((buttons & ~before) !== 0) {
             this.#noteArrival();
+            this.#pressedPlace = place;
         }
-        this.#point(mousePlace(input.x, input.y), buttons);
+        this.#point(place, buttons);
+    }
+
+    /** Does the pointer, which is here now, drag something? Then the game has seen the button long ago, if it only waits for its release: a click needn't last longer for that. */
+    #drags({ x, y }: { readonly x: u16; readonly y: u16 }): boolean {
+        const from = placeOf(this.#pressedPlace);
+        return this.#held >= WAITS_FOR_RELEASE && this.#pressedPlace !== ELSEWHERE && Math.abs(x - from.x) + Math.abs(y - from.y) >= DRAGS_FROM;
     }
 
     /** The mouse is at this place (see InputSource.mouseAt), with these buttons pressed. */
@@ -805,6 +826,7 @@ export class LiveHost implements Device {
         this.#mouse?.restore(state.mouse!);
         this.#mouseAt = undefined;
         this.#pressedAt = state.pressedAt ?? -Infinity;
+        this.#pressedPlace = ELSEWHERE;
         this.#busyUntil = 0;
         this.#early = undefined;
         this.#held = 0;

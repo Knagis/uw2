@@ -303,6 +303,7 @@ function loses(saves: Uint8Array, ...keys: readonly number[]): { fighter: Fighte
             is_lost = true;
             assert.deepEqual([fighter.told("battleEnded").length, fighter.told("gameOver").map(({ reason }) => reason)], [1, [Ending.defeated]], "the original has said it");
         },
+        over: () => assert.fail("it is lost"),
     });
     fighter.play(() => fighter.game.start(), () => is_lost, () => {
         battles.look();
@@ -336,6 +337,26 @@ function goesOn(from: SavedGame, ...keys: readonly number[]): { tiles: number; s
     assert.throws(() => game.continue(from), Enough);
     return { ...begin!, battle };
 }
+
+test("End Game: at the title menu there is no game left to go on with, and the page is told so, once; at the start it isn't", () => {
+    const player = toStreet(new Player()), [ENTER, UP, F4] = [0x1C0D, 0x4800, 0x3E00];
+    [F4, UP, ENTER, UP, ENTER, ENTER].forEach((key, i) => player.plan({ at: STREET + 500 + 800 * i, input: { key } })); // Navigation > Options > End Game, YES
+    const { game } = liveGame(player);
+    let over = 0, was_kept = false;
+    const battles = new BeforeBattle(game, { began: () => assert.fail("no battle"), lost: () => assert.fail("not lost"), over: () => over++ });
+    game.onResumable = () => {
+        battles.look();
+        was_kept ||= game.save() !== undefined;
+    };
+    player.onPublish = () => {
+        assert.ok(player.real > STREET || over === 0, "before any game");
+        if (player.real > STREET + 10_000) {
+            throw new Enough();
+        }
+    };
+    assert.throws(() => game.start(), Enough);
+    assert.deepEqual([was_kept, over, game.save()], [true, 1, undefined]);
+});
 
 test("after a lost battle with somebody who has hunted him, the player can go back to when that one was still at the edge of the picture, and sail away", () => {
     const { game, place, steps } = loses(piratesAway(strong(Order.hunt), 0, 14));

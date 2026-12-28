@@ -6,6 +6,7 @@ import { gfx_put_planar_far_open } from "../kl/gfx/planar.ts";
 import { vga_set_border_color } from "../kl/gfx/registers.ts";
 import { mem_get_seg } from "../kl/mem/mem.ts";
 import { timer_get } from "../kl/timer/timer.ts";
+import { logosBegin } from "../machine/scene_trace.ts";
 import { mul16, s16, u16, type u8 } from "../x86/int.ts";
 import { gfx_pan_left_3planes, gfx_texture_to_3planes, op_blit_dissolve } from "./blit.ts";
 import {
@@ -38,6 +39,7 @@ export function open_scene_logos(): void {
     put(og.pic_buf0, 27, 96, 26, 112);
     unpack(og.part_buf0, 1, og.pic_buf0);
     put(og.pic_buf0, 27, 224, 26, 24);
+    logosBegin?.();
     op_timer_reset();
     op_fade_in_koei();
     op_wait_esc(LOGO_TICKS);

@@ -24,6 +24,7 @@ import { building_command, building_restore_screen, is_greeted, port_building_me
 import { own_nation } from "./controller.ts";
 import { has_gold, take_gold } from "./gold.ts";
 import { FIRST_MISSION, Job, job, Mission } from "./job.ts";
+import { EUROPEAN_PORTS, is_gone, LOOKING_FOR_WORK_FIRST } from "./job_people.ts";
 import { guild_asks_about, own_offers } from "./job_talks.ts";
 import { job_terms } from "./job_terms.ts";
 import { recent_jobs } from "./recent_jobs.ts";
@@ -35,9 +36,6 @@ import { Building } from "./town.ts";
 const MENU = 1; // in MENU.DAT
 
 // ------------------------------------------------------------ a royal mission
-const EUROPEAN_PORTS = 42; // ports 0 to 41 are in Europe, Africa and the Middle East, as far as the Mediterranean
-const INFORMANTS_FIRST = 79; // persons, up to the last one
-
 /** 1 if this is one of the ports 97, 98 and 99, where nobody knows anything about treasures. @addr 1E5F:F12A */
 export function port_id_above_96(port: u8): s16 {
     return port > 96 ? 1 : 0; // not a table size
@@ -49,7 +47,10 @@ function has_treasure(): boolean {
     return find_in_inventory(treasure) !== -1 || find_in_inventory(u8(treasure - ITEM_TREASURE_COUNT)) !== -1;
 }
 
-/** Somebody who is in a port now: near home, or overseas if the hero's mission is for a higher title and chance wants it. Option `royal_missions`: on the way to the treasure. */
+/**
+ * Somebody who is in a port now: near home, or overseas if the hero's mission is for a higher title and chance wants it. Option `royal_missions`: on the way to the treasure. Option `job_person_exists`:
+ * nobody who doesn't exist any more.
+ */
 function choose_informant(): u8 {
     const on_the_way = opt.royal_missions ? informant_on_the_way() : undefined;
     if (on_the_way !== undefined) {
@@ -58,10 +59,10 @@ function choose_informant(): u8 {
     }
     const overseas = rand_n(u16(job.overseas + 1)) !== 0;
     for (;;) {
-        const person = u8(rand_n(PERSONS.count - INFORMANTS_FIRST) + INFORMANTS_FIRST);
+        const person = u8(rand_n(PERSONS.count - LOOKING_FOR_WORK_FIRST) + LOOKING_FOR_WORK_FIRST);
         job.target = person;
         const { port } = person_ptr(person);
-        if (port !== ID_NONE && (overseas ? port >= EUROPEAN_PORTS && port_id_above_96(port) === 0 : port < EUROPEAN_PORTS)) {
+        if (port !== ID_NONE && !is_gone(person) && (overseas ? port >= EUROPEAN_PORTS && port_id_above_96(port) === 0 : port < EUROPEAN_PORTS)) {
             return person;
         }
     }

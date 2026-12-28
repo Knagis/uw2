@@ -153,10 +153,12 @@ export function journal_errand(errand: Errand, is_over: boolean): void {
     }
 }
 
-/** The story has ended the job of this chapter at this place of this part (story/operations.ts, `chapter_end`): writes how, if the place says it. */
-export function journal_job_ended(chapter: u8, part: u8, at: u16): void {
-    const ended = opt.journal_jobs ? ENDINGS[chapter]?.[part]?.[at] : undefined;
-    if (ended !== undefined) {
+/** How the story has ended the job of this chapter: by the place in this part of it (story/operations.ts, `chapter_end`). Undefined: the place doesn't say it. */
+export const how_job_ended = (chapter: u8, part: u8, at: u16): Ended | undefined => ENDINGS[chapter]?.[part]?.[at];
+
+/** The story has ended the job of this chapter: writes how, if that is known. */
+export function journal_job_ended(chapter: u8, ended: Ended | undefined): void {
+    if (opt.journal_jobs && ended !== undefined) {
         journal_job_over(chapter, ended);
     }
 }

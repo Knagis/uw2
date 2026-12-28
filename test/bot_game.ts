@@ -23,13 +23,17 @@ export function options_off(): void {
     switched_on = [];
 }
 
-/** What the hero answers to a question with YES and NO that comes while he goes in or out of a building. */
-let agrees = false;
-export function agree(yes: boolean): void {
-    agrees = yes;
+/** What the hero answers to the questions with YES and NO that come while he goes in or out of a building: to the first one, the next one, and so on; the last answer stays. */
+let answers: boolean[] = [false];
+export function agree(...all: readonly boolean[]): void {
+    answers = [...all];
 }
 function* answer_between(h: Hands): Script {
-    yield* agrees && h.sees_yes_no ? h.say(true) : handle_interrupts(h);
+    if (h.sees_yes_no && (answers.length > 1 ? answers.shift() : answers[0])) {
+        yield* h.say(true);
+    } else {
+        yield* handle_interrupts(h);
+    }
 }
 
 export interface Start extends How {
@@ -43,7 +47,7 @@ export const start_file = (): Uint8Array => new Uint8Array(readFileSync(START));
 export function game(options: readonly OptionId[], script: (h: Hands) => Script, { file = start_file(), slot = 0, ...how }: Start = {}): Uint8Array {
     options_off();
     switched_on = options;
-    agrees = false;
+    agree(false);
     for (const id of options) {
         setOption(id, true);
     }

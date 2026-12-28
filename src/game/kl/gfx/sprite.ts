@@ -13,10 +13,12 @@ import { vga_select_plane } from "./registers.ts";
  *
  * With plain registers the result is simply (mask ? old : 0) | sprite. It is written out plane by plane here because after some other
  * functions (gfx_fill_rect!) the registers are not plain and the original draws garbage. The game always draws the map view first.
+ * `ours`, for options: this sprite in place of the one at seg:off, in the same form.
  * @addr 0000:248C
  */
-export function gfx_put_sprite_masked(x_col: u16, y: s16, seg: u16, off: u16): void {
-    gfxTrace?.({ kind: "maskedSprite", x: columnX(x_col), y: gameRow(y), w: 32, h: 32, source: { seg, off } });
+export function gfx_put_sprite_masked(x_col: u16, y: s16, seg: u16, off: u16, ours?: Uint8Array): void {
+    gfxTrace?.({ kind: "maskedSprite", x: columnX(x_col), y: gameRow(y), w: 32, h: 32, source: { seg, off }, ...(ours && { ours }) });
+    const byte = (at: number): u8 => (ours ? ours[at - off] as u8 : ram.rd8(seg, at));
     let from: u16 = off;
     const change = (x: number, line: number, f: (old: u8, half: number) => u8): void => {
         // the processor reads both bytes before it writes them, so the card still holds the pixels of the second one
@@ -30,9 +32,9 @@ export function gfx_put_sprite_masked(x_col: u16, y: s16, seg: u16, off: u16): v
             const [x, line, source] = [columnX(x_col) + part * 16, gameRow(y) + row, from];
             for (let plane = 0; plane < 4; plane++) {
                 vga_select_plane(plane);
-                change(x, line, (old, half) => old & ram.rd8(seg, source + half));
+                change(x, line, (old, half) => old & byte(source + half));
                 if (plane < 3) {
-                    change(x, line, (old, half) => old | ram.rd8(seg, source + 2 + plane * 2 + half));
+                    change(x, line, (old, half) => old | byte(source + 2 + plane * 2 + half));
                 }
             }
             from = u16(from + 8);

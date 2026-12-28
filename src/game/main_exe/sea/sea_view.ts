@@ -28,6 +28,7 @@ import { sea_draw_day, sea_draw_year, sea_panel_draw_month } from "./date_panel.
 import { SHIP_PICTURE_BYTES, SHIP_PICTURES, type SeaPlace, sea_place, sea_scene, type ShownFleet } from "./sea_scene.ts";
 import { Weather, weather_now } from "./sea_state.ts";
 import { sea_draw_tiles } from "./sea_tiles.ts";
+import { diagonal_ship, shown_directions } from "./ship_directions.ts";
 import { sea_draw_dials, sea_draw_side_panel } from "./side_panels.ts";
 import { BLOCK, PART_COLUMNS, PART_ROWS, worldmap_build_window } from "./world_map.ts";
 
@@ -146,12 +147,19 @@ function picture_of(ship: Ship, heading: u8, step: number): number {
 }
 
 /** The hero is on one of the ships in his fleet, and that one is shown. */
-function hero_picture(step: number): number {
+function hero_picture(heading: u8, step: number): number {
     let slot: ShipSlotId = 0;
     while (slot < FLEET_SHIPS && supply_ptr(slot).captain !== g.hero_id) {
         slot++;
     }
-    return picture_of(ship_ptr(ship_slot_ptr(slot).ship), g.hero_fleet.heading, step);
+    return picture_of(ship_ptr(ship_slot_ptr(slot).ship), heading, step);
+}
+
+/** The picture of this fleet, and with option `ship_directions` where its ship points. */
+function look_of(fleet: Fleet, step: number): Pick<ShownFleet, "picture" | "direction"> {
+    const direction = opt.ship_directions ? shown_directions.of(fleet) : undefined, heading = u8(direction ?? fleet.heading);
+    const picture = fleet.p === g.hero_fleet.p ? hero_picture(heading, step) : OTHERS + picture_of(ship_ptr(fleet.ships(0).ship), heading, step);
+    return { picture, ...(direction !== undefined && { direction }) };
 }
 
 const in_view = (place: s16): boolean => 0 <= place && place < VIEW_TILES - 1;
@@ -161,7 +169,7 @@ function fleets_in_view(): ShownFleet[] {
     const place = (fleet: Fleet): { readonly x: s16; readonly y: s16 } => ({ x: s16(fleet.x - g.view_x), y: s16(fleet.y - g.view_y) });
     const weather = weather_now();
     if (weather !== Weather.ordinary && weather !== Weather.calm) {
-        return [{ id: hero_fleet_id(), ...place(g.hero_fleet), picture: hero_picture(g.time_tick) }];
+        return [{ id: hero_fleet_id(), ...place(g.hero_fleet), ...look_of(g.hero_fleet, g.time_tick) }];
     }
     const shown: ShownFleet[] = [];
     for (let id = 0; id < FLEETS.count; id++) {
@@ -169,9 +177,7 @@ function fleets_in_view(): ShownFleet[] {
         const at = place(fleet);
         const is_there = (fleet.flags & (FleetFlag.active | FleetFlag.in_port)) === FleetFlag.active;
         if (is_there && in_view(at.x) && in_view(at.y) && !sea_block_blocked(s16(fleet.x), s16(fleet.y))) {
-            const step = id + g.time_tick;
-            const is_hero = fleet.p === g.hero_fleet.p;
-            shown.push({ id, ...at, picture: is_hero ? hero_picture(step) : OTHERS + picture_of(ship_ptr(fleet.ships(0).ship), fleet.heading, step) });
+            shown.push({ id, ...at, ...look_of(fleet, id + g.time_tick) });
         }
     }
     return shown.sort((a, b) => a.y - b.y);
@@ -179,9 +185,10 @@ function fleets_in_view(): ShownFleet[] {
 
 const hero_fleet_id = (): FleetId => u8(idiv16(s16(g.hero_fleet.p - fleet_ptr(0).p), FLEETS.size));
 
-function draw_fleet({ id, x, y, picture }: ShownFleet): void {
+function draw_fleet({ id, x, y, picture, direction = 0 }: ShownFleet): void {
     const sprite = u16(SHIP_PICTURES + picture * SHIP_PICTURE_BYTES);
-    gfxContext.during({ fleet: id }, () => gfx_put_sprite_masked(u16((x + 6) * 2), s16(s16(y * 16) + 8), u16(g.map_tiles >>> 16), sprite));
+    const ours = direction & 1 ? diagonal_ship(picture < OTHERS, (picture & 4 * STEPS) !== 0, direction, picture & 1) : undefined;
+    gfxContext.during({ fleet: id }, () => gfx_put_sprite_masked(u16((x + 6) * 2), s16(s16(y * 16) + 8), u16(g.map_tiles >>> 16), sprite, ours));
     gfx_tilemap_invalidate_cell(u16(u16(y * VIEW_TILES) + x));
 }
 
@@ -215,6 +222,7 @@ export function sea_view_build(): void {
     g.map_view_index = view_index();
     gfx_tilemap_invalidate();
     last_fleets = undefined;
+    shown_directions.clear();
     draw_sea();
     sceneShown?.(sea_scene(host.irq0, []));
     sea_draw_side_panel();

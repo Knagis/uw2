@@ -3,6 +3,7 @@
 // Worker can send at any time. The page and the Worker can be of different builds (build.ts): `build` and `otherBuild` must stay as they are.
 import type { LoggedInput } from "../machine/input_log.ts";
 import type { SavedGame } from "../main_exe/live_game.ts";
+import type { MusicNow } from "./music_now.ts";
 import type { Report } from "./report.ts";
 
 /** Starts the game. */
@@ -46,10 +47,14 @@ export type FromWorker =
     | { readonly beforeBattle: SavedGame; readonly place: Place }
     /** The battle is lost, and the game comes to the title menu. Now the page can offer to go back. */
     | { readonly lost: true }
+    /** The game has ended in another way, and the title menu comes: there is nothing left to go on with. */
+    | { readonly over: true }
     /** With every picture, while the diagnostics panel is open. */
     | { readonly report: Report }
     /** KOEI.COM beeps as the player starts it. */
-    | { readonly beep: true };
+    | { readonly beep: true }
+    /** The music does something else now. */
+    | { readonly music: MusicNow };
 
 /** Where a kept game is, in words for the player. */
 export interface Place {

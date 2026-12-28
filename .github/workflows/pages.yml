@@ -1,0 +1,80 @@
+# Builds the page and puts it on GitHub Pages: after each push to main, or by hand (Actions > Pages > Run workflow).
+#
+# Before the first time, in the settings of the repo:
+#   Pages > Build and deployment > Source: "GitHub Actions"
+#   Secrets and variables > Actions > New repository secret, two of them:
+#     GAME_ZIP    the address of a zip file with the original DOS game
+#     MUSIC_ZIP   the address of a zip file with the CD soundtrack as MP3 files; without this secret the page is built without it
+#
+# These addresses are neither in the logs nor in the page. The files are: the game needs them, so whoever can open the page can download them from it.
+name: Pages
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# Never two at once, and one that runs isn't interrupted
+concurrency:
+    group: pages
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 26
+                  cache: npm
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+
+            # Not with "npm run", which would print the address as part of its command. Only these two steps know the secrets.
+            - name: Download the original game
+              env:
+                  GAME_ZIP: ${{ secrets.GAME_ZIP }}
+              run: |
+                  if [[ "$GAME_ZIP" != http* ]]; then
+                      echo "::error::The secret GAME_ZIP is missing or no address: it is that of a zip file with the original DOS game"
+                      exit 1
+                  fi
+                  node scripts/original.ts "$GAME_ZIP"
+            - name: Download the CD soundtrack
+              env:
+                  MUSIC_ZIP: ${{ secrets.MUSIC_ZIP }}
+              run: |
+                  if [ -z "$MUSIC_ZIP" ]; then
+                      echo "::notice::Without the secret MUSIC_ZIP the page has no CD soundtrack"
+                      exit 0
+                  fi
+                  if [[ "$MUSIC_ZIP" != http* ]]; then
+                      echo "::error::The secret MUSIC_ZIP is no address"
+                      exit 1
+                  fi
+                  node scripts/music.ts "$MUSIC_ZIP"
+
+            - run: npm run typecheck
+            - run: npm run build
+            - uses: actions/upload-pages-artifact@v5
+              with:
+                  path: dist
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - id: deployment
+              uses: actions/deploy-pages@v5

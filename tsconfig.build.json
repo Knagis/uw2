@@ -19,6 +19,6 @@
         "noImplicitOverride": true
     },
     "include": ["scripts", "test", "webpack.config.ts"],
-    "exclude": ["scripts/browser/in_page.ts"], // tsconfig.web.json
+    "exclude": ["scripts/browser/in_page.ts", "scripts/texts/editor.ts", "scripts/texts/proposals.ts", "scripts/texts/in_page.ts"], // tsconfig.web.json
     "references": [{ "path": "./tsconfig.web.json" }, { "path": "./tsconfig.game.json" }]
 }

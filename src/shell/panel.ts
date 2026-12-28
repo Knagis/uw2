@@ -1,6 +1,6 @@
 // The panel beside the picture: speeds, volume, the saved games as a file, and the changes to the original that the player wants. The full
 // options menu comes in slice 6. The switches of the keyboard and the mouse are made here as well, but they are on the screen Controls (#keyboard and #mouse there).
-import { FIX_GROUPS, opt, OPTION_TEXTS, type OptionId } from "../game/main_exe/options.ts";
+import { CONVENIENCE_GROUPS, FIX_GROUPS, opt, OPTION_TEXTS, type OptionId } from "../game/main_exe/options.ts";
 import type { Delays } from "../game/shared/input_ring.ts";
 import { SAVE_FILE } from "../game/shared/save_file.ts";
 import type { u8 } from "../game/x86/int.ts";
@@ -8,14 +8,13 @@ import { DetailsPage } from "./details_page.ts";
 import { kindIsOn, kindOf, type Kind, KINDS, optionsOfKind, PAGE_SETTINGS } from "./kinds.ts";
 import { element } from "./page.ts";
 import { describeSaves } from "./saves.ts";
-import type { Settings } from "./settings.ts";
+import { fileToDownload, type Settings } from "./settings.ts";
 
 const OPTIONS = (Object.keys(opt) as OptionId[]).filter((id) => OPTION_TEXTS[id].kind !== "experiment");
-/** Where in the page the switches of the options are that aren't fixes. */
+/** Where in the page the switches of the options are that aren't in groups, as the fixes and the conveniences are. */
 const PLACES: Readonly<Record<string, (id: OptionId) => boolean>> = {
     picture: (id) => OPTION_TEXTS[id].kind === "picture",
     saving: (id) => id === "auto_save",
-    conveniences: (id) => kindOf(id) === "conveniences",
     balance: (id) => kindOf(id) === "balance",
     keyboard: (id) => OPTION_TEXTS[id].kind === "keyboard",
     mouse: (id) => OPTION_TEXTS[id].kind === "mouse",
@@ -52,6 +51,8 @@ export class Panel {
     readonly #sailDelay = element<HTMLInputElement>("sail-delay");
     /** Shows again what has changed in the settings: the switches of the kinds, how many small fixes are on. */
     readonly #shown: (() => void)[] = [];
+    /** Each shows one of the settings as it is now. */
+    readonly #inputs: (() => void)[] = [];
 
     /** Shows these settings and changes them when the player does. */
     public constructor(settings: Settings, user: PanelUser) {
@@ -60,7 +61,9 @@ export class Panel {
         this.#button.onclick = () => this.toggle();
         for (const [place, name] of [["speeds", "speed"], ["sea-speeds", "atSea"]] as const) {
             for (const button of element(place).querySelectorAll<HTMLInputElement>("input")) {
-                button.checked = Number(button.value) === settings[name]; // else Firefox may show what was chosen before the page was loaded again
+                this.#inputs.push(() => {
+                    button.checked = Number(button.value) === settings[name];
+                });
                 button.onchange = () => {
                     settings[name] = Number(button.value);
                     user.changed();
@@ -69,15 +72,28 @@ export class Panel {
         }
         for (const name of ["music", "effects"] as const) {
             const slider = element<HTMLInputElement>(name);
-            slider.value = String(settings[name] * 100);
+            this.#inputs.push(() => {
+                slider.value = String(settings[name] * 100);
+            });
             slider.oninput = () => {
                 settings[name] = Number(slider.value) / 100;
                 user.changed();
             };
         }
+        for (const button of element("cd").querySelectorAll<HTMLInputElement>("input")) {
+            this.#inputs.push(() => {
+                button.checked = (button.value === "cd") === settings.cd;
+            });
+            button.onchange = () => {
+                settings.cd = button.value === "cd";
+                user.changed();
+            };
+        }
         for (const [id, name] of PAGE_SWITCHES) {
             const box = element<HTMLInputElement>(id);
-            box.checked = settings[name];
+            this.#inputs.push(() => {
+                box.checked = settings[name];
+            });
             box.onchange = () => {
                 settings[name] = box.checked;
                 this.#changed();
@@ -88,22 +104,32 @@ export class Panel {
         const change = (id: OptionId, on: boolean): void => (id === "auto_save" ? user.switchAutoSave(on) : this.#set([id], on));
         const switches = new Map(OPTIONS.map((id) => [id, optionSwitch(id, settings.options.includes(id), (on) => change(id, on), this.#details.linkFor(id))]));
         this.#switches = switches;
+        this.#inputs.push(() => switches.forEach(({ box }, id) => {
+            box.checked = settings.options.includes(id);
+        }));
+        this.#showInputs(); // else Firefox may show what was chosen before the page was loaded again
         for (const [place, isThere] of Object.entries(PLACES)) {
             element(place).append(...OPTIONS.filter(isThere).map((id) => switches.get(id)!.label));
         }
         element("kinds").append(this.kindSwitches());
         element("balance-part").hidden = optionsOfKind("balance").length === 0;
-        for (const { title, main, small } of FIX_GROUPS) {
+        const headed = (title: string): HTMLElement => {
             const heading = document.createElement("h3");
             heading.textContent = title;
+            return heading;
+        };
+        for (const { title, options } of CONVENIENCE_GROUPS) {
+            element("conveniences").append(headed(title), ...options.map((id) => switches.get(id)!.label));
+        }
+        for (const { title, main, small } of FIX_GROUPS) {
             const rest = new CollapsedSwitches(small.map((id) => switches.get(id)!));
             this.#shown.push(() => rest.count());
-            element("fixes").append(heading, ...main.map((id) => switches.get(id)!.label), rest.element);
+            element("fixes").append(headed(title), ...main.map((id) => switches.get(id)!.label), rest.element);
         }
         element("save-download").onclick = () => {
             const data = user.saveFile();
             if (data) {
-                download(SAVE_FILE, data);
+                download(SAVE_FILE, fileToDownload(data, settings));
                 user.downloaded(data);
             }
         };
@@ -114,6 +140,19 @@ export class Panel {
             chosen.value = ""; // so that the same file can be chosen again
             void file?.arrayBuffer().then((data) => user.importSaves(file.name, new Uint8Array(data)));
         };
+    }
+
+    /** The settings are these from now on. */
+    public takeOver({ autoSave, ...others }: Settings): void {
+        Object.assign(this.#settings, others, { autoSave });
+        this.#showInputs();
+        this.#changed();
+    }
+
+    #showInputs(): void {
+        for (const show of this.#inputs) {
+            show();
+        }
     }
 
     /** Switches an option, in the panel and in the settings. */
@@ -142,6 +181,13 @@ export class Panel {
             all.append(label);
         }
         return all;
+    }
+
+    /** All of these switches on or off. */
+    public setKinds(on: boolean): void {
+        for (const { kind } of KINDS) {
+            this.#setKind(kind, on);
+        }
     }
 
     #setKind(kind: Kind, on: boolean): void {
@@ -173,7 +219,6 @@ export class Panel {
         const [box, slider] = [this.#graphicsDelay, this.#sailDelay];
         if (box.disabled !== (now === undefined)) {
             box.disabled = slider.disabled = now === undefined;
-            element("delays-when").hidden = now !== undefined;
         }
         if (now && box.checked !== now.graphics) {
             box.checked = now.graphics;
@@ -194,12 +239,20 @@ export class Panel {
             ? `The server has a copy beside the game's files, where the DOS game finds it.`
             : "The server hasn't got your last saves. The page tries again.";
         element("on-server").hidden = false;
+        element("only-here").hidden = isKept;
     }
 
     /** Says why nothing is kept in this browser or this tab. */
     public showKeepingProblem(text: string): void {
         element("not-kept").textContent = text;
         element("not-kept").hidden = false;
+    }
+
+    /** Says that the browser deletes the saved games after a while (home_screen.ts). */
+    public showForgetting(text: string): void {
+        element("forgets").textContent = text;
+        element("forgets").hidden = false;
+        element("only-here").hidden = true; // it says less
     }
 
     /** `focus`: the player opens it with the keyboard and goes on with it there. */
@@ -225,6 +278,17 @@ export class Panel {
 
     public showSoundProblem(): void {
         element("no-sound").hidden = false;
+    }
+
+    /** The server has the CD soundtrack, so the player can choose it; or a track can't be played, and the page is back at the original music. */
+    public showCd(there: "yes" | "failed"): void {
+        element("cd").hidden = there !== "yes";
+        element("no-cd").hidden = there !== "failed";
+    }
+
+    /** `cd`: the CD is played, not the original music. */
+    public showMusic(cd: boolean): void {
+        element("music-speeds-up").hidden = cd; // the CD doesn't
     }
 }
 
@@ -261,7 +325,8 @@ class CollapsedSwitches {
 }
 
 function optionSwitch(id: OptionId, checked: boolean, change: (on: boolean) => void, details: HTMLElement | undefined): Switch {
-    const { label, box } = labelledSwitch(OPTION_TEXTS[id].title, OPTION_TEXTS[id].on, change);
+    const { title, off, on } = OPTION_TEXTS[id];
+    const { label, box } = labelledSwitch(title, off === undefined ? on : `Off: ${off}\nOn: ${on}`, change);
     box.name = id;
     box.checked = checked;
     if (!details) {

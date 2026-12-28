@@ -27,6 +27,8 @@ export interface Message {
     readonly thirdButton?: Choice;
     /** The second button stands left of the first one: Yes and No, with No for Enter. */
     readonly otherFirst?: boolean;
+    /** More switches below these buttons, and a button below them; then Enter presses that one. */
+    readonly more?: { readonly content: HTMLElement; readonly button: Choice };
     /** What Esc (the gamepad's B) does. Without it, nothing. */
     readonly escape?: () => void;
 }
@@ -42,6 +44,8 @@ export class MessageBox {
     readonly #otherButton = element<HTMLButtonElement>("message-other-button");
     readonly #thirdButton = element<HTMLButtonElement>("message-third-button");
     readonly #content = element("message-content");
+    readonly #more = element("message-more");
+    readonly #moreButton = element<HTMLButtonElement>("message-more-button");
     #current: Message | undefined;
 
     public get isOpen(): boolean {
@@ -54,7 +58,7 @@ export class MessageBox {
     }
 
     public show(message: Message): void {
-        const { title, logo, content, lines, details, button, otherButton, thirdButton } = this.#current = message;
+        const { title, logo, content, lines, details, button, otherButton, thirdButton, more } = this.#current = message;
         element("message-title").replaceChildren(logo ?? title);
         this.#content.replaceChildren(...(content ? [content] : []));
         element("message-lines").replaceChildren(...lines.map((line) => {
@@ -62,10 +66,11 @@ export class MessageBox {
             paragraph.textContent = line;
             return paragraph;
         }));
-        const more = element("message-details");
-        more.textContent = details ?? "";
-        more.hidden = !details;
-        for (const [shown, choice] of [[this.#button, button], [this.#otherButton, otherButton], [this.#thirdButton, thirdButton]] as const) {
+        const forRepair = element("message-details");
+        forRepair.textContent = details ?? "";
+        forRepair.hidden = !details;
+        this.#more.replaceChildren(...(more ? [more.content] : []));
+        for (const [shown, choice] of [[this.#button, button], [this.#otherButton, otherButton], [this.#thirdButton, thirdButton], [this.#moreButton, more?.button]] as const) {
             shown.hidden = !choice;
             shown.textContent = choice?.text ?? "";
             shown.onclick = choice ? () => choice.click() : null; // without the event
@@ -73,7 +78,12 @@ export class MessageBox {
         this.#thirdButton.before(...this.#inOrder().filter((shown) => shown !== this.#thirdButton));
         this.#box.classList.toggle("choice", this.#shown().length > 1);
         this.#box.hidden = false;
-        this.#button.focus(); // Enter presses it
+        this.#first.focus(); // Enter presses it
+    }
+
+    /** The button for Enter, as long as nothing else is chosen. */
+    get #first(): HTMLButtonElement {
+        return this.#moreButton.hidden ? this.#button : this.#moreButton;
     }
 
     public hide(): void {
@@ -81,9 +91,9 @@ export class MessageBox {
         this.#current = undefined;
     }
 
-    /** Presses the button or the switch that is chosen (has the focus), or else the first button, if it has one. */
+    /** Presses the button or the switch that is chosen (has the focus), or else the one for Enter, if there is one. */
     public confirm(): void {
-        const chosen = [...this.#switches(), ...this.#shown()].find((one) => one === document.activeElement) ?? this.#button;
+        const chosen = this.#lines().flat().find((one) => one === document.activeElement) ?? this.#first;
         if (this.isOpen && !chosen.hidden) {
             chosen.click();
         }
@@ -105,23 +115,22 @@ export class MessageBox {
         }
     }
 
-    /** Up (-1) or Down (1): chooses the next switch in that direction; below the last one are the buttons. False: the message has no switches. */
+    /** Up (-1) or Down (1): chooses the next switch in that direction, or the buttons. False: the message has no switches. */
     public step(by: -1 | 1): boolean {
-        const switches = this.isOpen ? this.#switches() : [];
-        if (switches.length > 0) {
-            const now = switches.findIndex((one) => one === document.activeElement);
-            const next = (now < 0 ? switches.length : now) + by;
-            if (next < switches.length) {
-                switches[Math.max(next, 0)]!.focus();
-            } else if (now >= 0) {
-                this.#button.focus();
-            }
+        const lines = this.isOpen ? this.#lines() : [];
+        if (lines.length < 2) {
+            return false;
         }
-        return switches.length > 0;
+        const at = (chosen: Element | null): number => lines.findIndex((line) => line.some((one) => one === chosen));
+        const now = at(document.activeElement), next = lines[(now < 0 ? at(this.#first) : now) + by];
+        (next?.find((one) => one === this.#button) ?? next?.[0])?.focus();
+        return true;
     }
 
-    #switches(): readonly HTMLElement[] {
-        return [...this.#content.querySelectorAll<HTMLElement>("input")];
+    /** What can be chosen, from top to bottom: each switch is a line of its own, and the buttons beside each other are one. */
+    #lines(): readonly (readonly HTMLElement[])[] {
+        const switches = (place: HTMLElement): HTMLElement[][] => [...place.querySelectorAll<HTMLElement>("input")].map((one) => [one]);
+        return [...switches(this.#content), [...this.#shown()], ...switches(this.#more), ...(this.#moreButton.hidden ? [] : [[this.#moreButton]])].filter((line) => line.length > 0);
     }
 
     /** The buttons from left to right. */

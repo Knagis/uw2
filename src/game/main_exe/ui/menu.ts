@@ -10,6 +10,7 @@ import { ds } from "../../machine/mem.ts";
 import { itemLabels } from "../../machine/menu_trace.ts";
 import { GAME_H, SCREEN_W } from "../../machine/vga.ts";
 import { idiv16, imul16, s16, shl16, u16, u8 } from "../../x86/int.ts";
+import { opt } from "../options.ts";
 import { input_wait_release, pointer_position } from "./input.ts";
 import { pick, picker_place, ui_picker_run } from "./picker.ts";
 import { pic_draw_graph_record } from "./pictures.ts";
@@ -63,6 +64,16 @@ export function set_hit_rect(n: number, left: s16, top: s16, w: number, h: numbe
     r.right = s16(left + w);
     r.top = top;
     r.bottom = s16(top + h);
+}
+
+/**
+ * Option `click_beside_closes`: says where the window around `count` items is, for a menu where the original has forgotten it. A click there doesn't close the menu; without this, one where an older
+ * menu had its window (or an item) wouldn't either, though nothing can be seen there.
+ */
+export function set_forgotten_window(count: number, left: s16, top: s16, w: number, h: number): void {
+    if (opt.click_beside_closes) {
+        set_hit_rect(count, left, top, w, h);
+    }
 }
 
 /**

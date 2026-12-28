@@ -6,3 +6,5 @@ node_modules/
 /game/
 /release/
 /scripts/bot/start/
+# the CD soundtrack (npm run music)
+/music/

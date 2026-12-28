@@ -6,6 +6,7 @@ import { dos } from "../machine/dos.ts";
 import { DosFatal, NotPorted, ProgramExit } from "../machine/exit.ts";
 import { LiveHost } from "../machine/live_host.ts";
 import { ram } from "../machine/mem.ts";
+import { setLogosBegin } from "../machine/scene_trace.ts";
 import { SteadyMusic } from "../machine/steady_music.ts";
 import { dac, screen } from "../machine/vga.ts";
 import { after_main, type Programs } from "../launcher.ts";
@@ -17,6 +18,7 @@ import { AudioLink } from "../shared/audio_link.ts";
 import { thisBuild } from "../shared/build.ts";
 import { FrontBuffer } from "../shared/front_buffer.ts";
 import { InputRing } from "../shared/input_ring.ts";
+import { MusicWatch } from "../shared/music_now.ts";
 import { SAVE_FILE } from "../shared/save_file.ts";
 import { Timings } from "../shared/timings.ts";
 import type { FromWorker, GameEnd, GoBackMessage, Session, StartMessage } from "../shared/messages.ts";
@@ -83,7 +85,19 @@ function play({ files, memory, input, screen: picture, timings, sound, mouse, fr
             }
         };
         loadMainResources(programs.main);
-        const driver = new SteadyMusic(audio, () => (started.speed > 0 ? ring.speed / started.speed : 1));
+        const driver = new SteadyMusic({
+            write: (interrupts, register, value) => audio.write(interrupts, register, value),
+            event: (interrupts, event) => {
+                audio.event(interrupts, event);
+                music.event(event);
+            },
+            restore: (interrupts, registers) => {
+                audio.restore(interrupts, registers);
+                music.restored();
+            },
+        }, () => (started.speed > 0 ? ring.speed / started.speed : 1));
+        const music = new MusicWatch(() => driver.save());
+        setLogosBegin(() => music.comes(21));
         const started: LiveHost = live = new LiveHost({
             sound: driver,
             input: ring,
@@ -96,6 +110,10 @@ function play({ files, memory, input, screen: picture, timings, sound, mouse, fr
                 }
                 if (!again) { // else the sound begins when the kept moment is reached, with all registers of the chip
                     audio.flush(started.irq0, started.speed, ring.speed);
+                    const news = music.take();
+                    if (news) {
+                        send({ music: news });
+                    }
                     keeper.look();
                     inspected.look();
                 }
@@ -107,7 +125,7 @@ function play({ files, memory, input, screen: picture, timings, sound, mouse, fr
         });
         const playing: LiveGame = game = new LiveGame(live, driver);
         const keeper = new Keeper(ring, playing, (keep, place) => send({ keep, place }));
-        const battles = new BeforeBattle(playing, { began: (beforeBattle, place) => send({ beforeBattle, place }), lost: () => send({ lost: true }) });
+        const battles = new BeforeBattle(playing, { began: (beforeBattle, place) => send({ beforeBattle, place }), lost: () => send({ lost: true }), over: () => send({ over: true }) });
         playing.onResumable = (from) => {
             battles.look();
             if (from === "town") {

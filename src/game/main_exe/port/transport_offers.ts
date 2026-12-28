@@ -17,6 +17,12 @@ export interface Cargo {
     readonly price: u16;
 }
 
+/** The usual price of these goods in one of the two ports, whichever is higher. */
+export function price_of_lost_lot(goods: GoodsId, from: PortId, to: PortId): u16 {
+    const usual = (port: PortId): u16 => uint_max(base_price_in(port, goods) ?? 0, usual_price(goods, port_economy_ptr(port)));
+    return uint_max(usual(from), usual(to));
+}
+
 /** What this port sells now and the target doesn't, if it fetches more there than it costs here. If there is no such thing, anything that this port sells. */
 export function goods_for(target: PortId): readonly Cargo[] {
     const worth_it: Cargo[] = [], all: Cargo[] = [];
@@ -25,7 +31,7 @@ export function goods_for(target: PortId): readonly Cargo[] {
         if (here === undefined) {
             continue;
         }
-        const cargo = { goods, price: uint_max(uint_max(here, usual_price(goods)), uint_max(there ?? 0, paid_there)) };
+        const cargo = { goods, price: price_of_lost_lot(goods, g.cur_port, target) };
         all.push(cargo);
         if (there === undefined && paid_there > here) {
             worth_it.push(cargo);

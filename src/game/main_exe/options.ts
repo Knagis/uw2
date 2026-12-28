@@ -110,6 +110,17 @@ export const opt = {
         return on.has("last_item_again");
     },
     /**
+     * **Bug fix: a sextant without a mate who could use it.**
+     * - Off (original): a hero without Celestial Navigation who uses a quadrant, a sextant or a theodolite has to choose a mate. Without any mates the list is empty, but Enter still chooses somebody:
+     *   whoever was first in the last list on the screen. If that person knows Celestial Navigation, the position is right.
+     * - On: without mates there is no list; the hero tries it himself, as he does after Esc.
+     * - Side effects: none.
+     * - Takes effect: at once.
+     */
+    get instrument_without_mates(): boolean {
+        return on.has("instrument_without_mates");
+    },
+    /**
      * **Bug fix: the price of a port's specialty in Market Rate.**
      * - Off (original): in ten ports whose specialty is a spice (Hormuz, Goa, Ternate, ...), "Sells at" shows the price of something else, e.g. in
      *   Banda 75 gold or so for Nutmeg, which is the price of Coral.
@@ -205,6 +216,17 @@ export const opt = {
      */
     get waitress_job_texts(): boolean {
         return on.has("waitress_job_texts");
+    },
+    /**
+     * **Bug fix: goods that no waitress has heard of.**
+     * - Off (original): a waitress knows the specialties of the ports in Europe and around the Mediterranean, and what the Markets of a region sell. Cinnamon, Nutmeg, Tobacco and Ivory, about which a
+     *   Guild or a ruler can ask, are only the specialties of ports farther away: "Sorry, I don't know."
+     * - On: if she finds nothing else, she names such a port, too. With `hidden_ports_unmentioned` never one that your story hides.
+     * - Side effects: none.
+     * - Takes effect: the next time that you ask her.
+     */
+    get waitress_far_goods(): boolean {
+        return on.has("waitress_far_goods");
     },
     /**
      * **Bug fix: a letter that is missing at the start of a line.**
@@ -362,6 +384,7 @@ export const opt = {
      * - Off (original): it does nothing. The code for it is there, but it only works if the button is released within 50 millionths of a second. Beside a list it works.
      * - On: it closes every menu that Esc closes; also the choice of a place for going ashore. While one of the menus Fleet, Crew, Info and Navigation is open, a click on another one of these buttons
      *   opens its menu at once (with option `menu_keys`, as F1 to F4 do). On another window that is open it does nothing, e.g. on "Remaining Cargo" beside a ship's cargo; also in lists.
+     *   The Settings, the dice and the choice of the hero say where their window is, which the original forgets (`set_forgotten_window` in ui/menu.ts).
      * - Side effects: none.
      * - Takes effect: at once.
      */
@@ -377,6 +400,17 @@ export const opt = {
      */
     get hover_selects(): boolean {
         return on.has("hover_selects");
+    },
+    /**
+     * **Mouse: a click between two items counts for the nearer one.**
+     * - Off (original): in the 8 pixels between two items of a menu, or the 16 between YES and NO, a click does nothing.
+     * - On: it chooses the item that is nearer, and with `hover_selects` the pointer selects it there. The same between the letters of the name keyboard. Not
+     *   beside the first and the last item. For fingers: on a phone the lines of a menu are very small.
+     * - Side effects: none.
+     * - Takes effect: at once.
+     */
+    get click_between_items(): boolean {
+        return on.has("click_between_items");
     },
     /**
      * **Mouse: the pointer doesn't change what a key means.**
@@ -421,6 +455,18 @@ export const opt = {
      */
     get number_pad_drag(): boolean {
         return on.has("number_pad_drag");
+    },
+    /**
+     * **Mouse: a long list is pulled by its rows.**
+     * - Off (original): while the button is held, the cursor follows the pointer, and the row where it is released is chosen. Only the scroll bar scrolls.
+     * - On: the same in a list that fits into its window. If there are more rows, e.g. the ports in Auto Sail, a list pulled up or down goes with the pointer, so that the row stays under it, and
+     *   nothing is chosen. After a quick pull it goes on for a while, until it is slow, or the next click or key stops it. A click that moves less than half a row chooses, as before.
+     *   For fingers: on a phone the scroll bar is very small.
+     * - Side effects: none.
+     * - Takes effect: at once.
+     */
+    get list_drag(): boolean {
+        return on.has("list_drag");
     },
     /**
      * **Keyboard: Left and Right on the number pad.**
@@ -820,6 +866,18 @@ export const opt = {
         return on.has("detailed_land");
     },
     /**
+     * **Picture: ships at sea in eight directions** (decomp repo, docs/port/ship_icons.md).
+     * - Off (original): a ship at sea looks as if it sailed north, east, south or west; on a diagonal course like east or west. On its way to a destination a fleet goes a straight line in steps of
+     *   these headings, so on a steep course the picture changes back and forth between two of them.
+     * - On: diagonal courses have the pictures of the same ships in battles (HDAT.PUT), with a second one made from each. A fleet that sails to a destination, the hero's or another, points to where its
+     *   line leads, and turns only when that is clearly another direction; the hero's fleet steered by hand points where it is steered.
+     * - Side effects: none; only the picture changes. The headings of the fleets are the same, also in what the game says about them.
+     * - Takes effect: at once, with the next step at sea.
+     */
+    get ship_directions(): boolean {
+        return on.has("ship_directions");
+    },
+    /**
      * **Convenience: the position under the wheel.**
      * - Off (original): a Quadrant, Sextant or Theodolite "cannot be equipped"; only Item > Use says where the fleet is, each time it is used.
      * - On: if the hero himself knows Celestial Navigation (not a mate), Item > Equip puts one of them on, as a fourth kind beside weapon, shield and armour, and takes it off
@@ -1097,12 +1155,12 @@ export const opt = {
         return on.has("trade_in_guns");
     },
     /**
-     * **Bug fix: ships that get lost because the Shipyard takes another one in part payment.**
-     * - Off (original): the game has room for the names and sizes of 40 ships, and each ship that is taken in part payment keeps its room for good. After
-     *   some 30 of them, or fewer with many ships in the docks, the next ship that you get overwrites another one of yours.
+     * **Bug fix: ships that get lost because others are gone.**
+     * - Off (original): the game has room for the names and sizes of 40 ships. A ship that is taken in part payment, and one that vanishes at sea ("one of the ships had vanished"), keeps its room for good.
+     *   After some 30 of them, or fewer with many ships in the docks, the next ship that you get overwrites another one of yours.
      * - On: the room is free again at once.
      * - Side effects: none.
-     * - Takes effect: with the next ship that you buy. What has been lost before stays lost.
+     * - Takes effect: with the next ship that you give in part payment or that vanishes. What has been lost before stays lost.
      */
     get trade_in_record(): boolean {
         return on.has("trade_in_record");
@@ -1117,6 +1175,19 @@ export const opt = {
      */
     get trade_in_delivery(): boolean {
         return on.has("trade_in_delivery");
+    },
+    /**
+     * **Bug fix: the place of a ship that waits for the hero.**
+     * - Off (original): a ship that waits in a Shipyard, e.g. one from the hero's ruler, already has its place in the fleet, but isn't counted there. With nine others, Moor > Commission puts a ship
+     *   from the dock into its place: the ruler's ship ends up in a dock without being the hero's, and the Shipyard later hands over his flagship a second time. A captured ship, a ship from the ruler
+     *   or one that was ordered with a full fleet can come behind the tenth place, over a ship in a dock.
+     * - On: such a ship counts. Moor > Commission says that there is no place left, a captured ship can only be taken as long as there is one, and the Shipyard asks for another ship in part payment.
+     *   A ship that had already lost its place is found by the Shipyard in which it was waiting; if it's no longer there, he can order another one.
+     * - Side effects: none.
+     * - Takes effect: at once.
+     */
+    get gift_ship_place(): boolean {
+        return on.has("gift_ship_place");
     },
     /**
      * **Bug fix: giving a supply port a new name.**
@@ -1240,9 +1311,9 @@ export const opt = {
         return on.has("ashore_after_card");
     },
     /**
-     * **Bug fix: changing winds after a night in the Lodge or a loaded game.**
-     * - Off (original): the wind changes every four hours; but on a day that doesn't begin at midnight, because the hero has slept in the Lodge or the game was
-     *   saved or loaded, it changes every 20 minutes.
+     * **Bug fix: wind and storms after a saved or loaded game, or a night in the Lodge.**
+     * - Off (original): wind and weather change every four hours, and that often a storm damages the ships. But on a day that doesn't begin at midnight, because the game was saved or loaded or the
+     *   hero has slept in the Lodge, all this happens every 20 minutes until midnight: bad weather comes sooner, and a storm does its damage 12 times as often.
      * - On: always every four hours.
      * - Side effects: other random numbers come up on such days.
      * - Takes effect: at once.
@@ -1305,8 +1376,9 @@ export const opt = {
     },
     /**
      * **Bug fix: two armours at once.**
-     * - Off (original): in a duel the armours that count as worn are added up. The game lets you wear only one, but one that you give to a waitress while you wear it still counts as worn when you buy it
-     *   again. With more than 100 together a strike that hits you takes 50 points and more in place of about 10.
+     * - Off (original): in a duel the armours that count as worn are added up. The game lets you wear only one, and you can't sell it or give it away while you do. But if Joao has no place left for what a
+     *   friend brings him in Massawa, it comes in place of his last item, and if that is the armour that he wears, it still counts as worn when he buys it again. With more than 100 together a strike that
+     *   hits him takes 50 points and more in place of about 10.
      * - On: only the best one protects you.
      * - Side effects: none.
      * - Takes effect: with the next duel.
@@ -1432,6 +1504,16 @@ export const opt = {
         return on.has("captured_count");
     },
     /**
+     * **Bug fix: capturing ships that have escaped.**
+     * - Off (original): after a victory, the hero can also take ships that have left the battle, if the place where they left is in view on the map.
+     * - On: only those that are still there.
+     * - Side effects: fewer captured ships, and less money for them.
+     * - Takes effect: at the end of the next battle.
+     */
+    get escaped_not_captured(): boolean {
+        return on.has("escaped_not_captured");
+    },
+    /**
      * **Bug fix: a storm without sound.**
      * - Off (original): when the fleet meets with something strange during a storm (a kraken, a tornado, ...), the scream ends the sound of the storm, and it doesn't
      *   come back, although the storm goes on.
@@ -1511,6 +1593,18 @@ export const opt = {
         return on.has("battle_nations");
     },
     /**
+     * **Bug fix: who helps a hero who has changed sides.**
+     * - Off (original): in a battle, a fleet nearby helps the hero if it belongs to the nation for which he has begun the game. After Defect it's still the old nation that helps him, and never the
+     *   new one. The same with the guard fleets that go after somebody who hunts the hero, and with the guards at the Harbor of a port whose nation has a blockade: whether they may have gone home in
+     *   the evening is asked for the old nation. And the enemies of the old nation, if they attack stronger ones, go on hunting him, those of the new one don't.
+     * - On: his present nation counts in all four places. Its fleets help him in battles, and those of the old one only an enemy from their own nation.
+     * - Side effects: none.
+     * - Takes effect: at once.
+     */
+    get defector_helpers(): boolean {
+        return on.has("defector_helpers");
+    },
+    /**
      * **Bug fix: pirates who are after merchants.**
      * - Off (original): pirates who attack merchants attack any weaker fleet that they meet, also warships, because of a mistake in a comparison.
      * - On: only merchants.
@@ -1519,6 +1613,17 @@ export const opt = {
      */
     get pirates_merchants(): boolean {
         return on.has("pirates_merchants");
+    },
+    /**
+     * **Bug fix: fame for a merchant who gives up again and again.**
+     * - Off (original): a merchant with much less strength than the hero gives up as soon as he is attacked. That counts as an enemy who has fled, with 200 Piracy Fame or more, and he sails on with
+     *   everything he has: so he can be attacked again at once, as often as the player likes.
+     * - On: the same fleet brings fame for giving up only once in a calendar month. Battles that take place count as before.
+     * - Side effects: less Piracy Fame. Relations with his nation still suffer each time.
+     * - Takes effect: with the next merchant who gives up. Which fleets have given up is kept in saved games; the DOS game can still load them.
+     */
+    get merchant_gives_up_fame(): boolean {
+        return on.has("merchant_gives_up_fame");
     },
     /**
      * **Bug fix: whom the pirates choose.**
@@ -1621,6 +1726,17 @@ export const opt = {
      */
     get book_page_wait(): boolean {
         return on.has("book_page_wait");
+    },
+    /**
+     * **Bug fix: music in the title menu after a game.**
+     * - Off (original): the title menu's music is started before the tables of a new game are loaded, so it goes by the setting BGM of the game that has just ended: if that was off, the menu is silent.
+     *   At the start of the program it always plays, and a new game begins with music, too.
+     * - On: the music is started after the tables are loaded, so it always plays there.
+     * - Side effects: none.
+     * - Takes effect: when a game ends.
+     */
+    get title_music_again(): boolean {
+        return on.has("title_music_again");
     },
     /**
      * **Bug fix: no beep at the start.**
@@ -1744,6 +1860,52 @@ export const opt = {
         return on.has("jobs_while_ruler_waits");
     },
     /**
+     * **Bug fix: a debt collected before the bank has named the debtor.**
+     * - Off (original): with the job Collect Debt from the Guild, the number of the debtor is that of a port until the hero has been in the Bank in Venice, and the debt has the amount of his last job, e.g.
+     *   of the lots of goods. Whoever has that number pays it if the hero meets him in a Pub or a Lodge, up to 7,000,000 gold, which the hero keeps, and informants know where he is.
+     * - On: nobody is the debtor until the Bank has said who it is.
+     * - Side effects: none. With `guild_jobs` it is always so.
+     * - Takes effect: at once.
+     */
+    get debtor_named_first(): boolean {
+        return on.has("debtor_named_first");
+    },
+    /**
+     * **Bug fix: jobs about people who don't exist any more.**
+     * - Off (original): the Bank draws the debtor, and the Guild the person who has the map of the treasure for the ruler, among the people who look for work in the ports. Somebody without a face of
+     *   his own who has lost his fleet to the hero is gone, but his record still has a port, so he can be drawn, too. Nobody ever meets him, and the job can't be done, unless a new person gets his
+     *   record later.
+     * - On: somebody else is drawn in place of him.
+     * - Side effects: none.
+     * - Takes effect: with the next debtor, and the next treasure. With `guild_jobs` and `royal_missions` it is always so.
+     */
+    get job_person_exists(): boolean {
+        return on.has("job_person_exists");
+    },
+    /**
+     * **Bug fix: a job that locks the hero in a port.**
+     * - Off (original): in a building a job of the Guild or a mission of the ruler has its say first, and the hero's own story has to wait until the next visit. In five parts of the stories the
+     *   Harbor sends him back until a scene of his has come in one building: Ali's in the Bank of Venice (twice), Otto's in a Market and in London's Guild, Catalina's in a Market. With a job about
+     *   which somebody there wants to hear, the scene never comes, and he can't leave the port until he gives the job up.
+     * - On: his own story has its say first, and the job waits for the next visit. If the story only says what it always says there, he hears about the job in the same visit.
+     * - Side effects: none; which of the two comes first makes no difference to the random numbers.
+     * - Takes effect: the next time that the hero goes into a building. Whoever is locked in can go on at once.
+     */
+    get own_story_first(): boolean {
+        return on.has("own_story_first");
+    },
+    /**
+     * **Bug fix: Ali without a title in Istanbul.**
+     * - Off (original): in one part of Ali's story the Sultan sends for him, and until he has been there every door of Istanbul turns him away, the Harbor, too. But the guard of the Palace only lets
+     *   a hero in who has a title, or for whom his own ruler has a mission. If Ali has just lost his title, or serves another ruler without one, he can't leave the city any more.
+     * - On: the guard lets him in while the Sultan waits for him in his story. The same in a later part, where only the Sultan's own subject can't leave.
+     * - Side effects: none.
+     * - Takes effect: at once.
+     */
+    get story_opens_palace(): boolean {
+        return on.has("story_opens_palace");
+    },
+    /**
      * **Bug fix: the ruler wants no more discoveries than there are.**
      * - Off (original): for the mission to make discoveries the ruler wants some that are worth 50 points together, from the third title on 100, from the sixth on 150. The game has 50 of 10 to 100 points,
      *   and those that a collector has bought don't count. The story script leaves the mission out only when all 50 are reported: with a few left it can't be finished, and who gives up loses half of
@@ -1755,6 +1917,27 @@ export const opt = {
      */
     get discovery_mission_left(): boolean {
         return on.has("discovery_mission_left");
+    },
+    /**
+     * **Bug fix: a treasure map for a treasure that is already found.**
+     * - Off (original): when the hero has dug up his ruler's treasure, the map is gone, and the guest in the Pub who has sold it to him offers it again for 1,000 gold.
+     * - On: he only asks whether the hero isn't done yet, as he does while the hero has the map.
+     * - Side effects: none.
+     * - Takes effect: at once.
+     */
+    get treasure_map_once(): boolean {
+        return on.has("treasure_map_once");
+    },
+    /**
+     * **Bug fix: Catalina's story ends without its last battle.**
+     * - Off (original): in the last part of her story Catalina has to beat Martinez, whose ships are the fleets of the pirates. After her first battle against one of them, even if she has fled from
+     *   it, the next enemy who loses his fleet ends the story, also a merchant.
+     * - On: only a pirate who loses his fleet ends it.
+     * - Side effects: none.
+     * - Takes effect: at the end of the next battle.
+     */
+    get catalina_ending_pirates(): boolean {
+        return on.has("catalina_ending_pirates");
     },
     /**
      * **Bug fix: the ruler wants no treasure when none is left.**
@@ -1813,6 +1996,18 @@ export const opt = {
         return on.has("buy_goods_advance");
     },
     /**
+     * **Bug fix: goods for nothing from Transport Goods.**
+     * - Off (original): the head trader loads his goods on the hero's ships. Who then gives the job up, or comes too late, loses some Trade Fame, but keeps the goods and can sell them, or has sold
+     *   them already.
+     * - On: he has to buy what hasn't arrived, for the usual price in one of the two ports, whichever is higher, or for what the Market pays that day, if that is more. The head trader says how much
+     *   it is before he gives up. What he doesn't carry is taken from his account at the bank, and the rest becomes a loan.
+     * - Side effects: less gold.
+     * - Takes effect: at once, also for a job that you already have. No effect on the jobs of `guild_jobs`, where it is always so.
+     */
+    get transport_given_up(): boolean {
+        return on.has("transport_given_up");
+    },
+    /**
      * **Bug fix: large purchases and the prices of a port.**
      * - Off (original): a purchase in the market raises the price levels of the port by what it cost, but only the lowest 16 bits of the sum count: 65,536 gold count as nothing,
      *   300 Carpets at 252 (75,600 gold) as 10,064. The same for the second step of a sale, which lowers all levels.
@@ -1841,99 +2036,137 @@ export type OptionId = keyof typeof opt;
 /**
  * What the player reads beside the switch of each option: its name, and what happens when it is on. `kind`: it concerns the keyboard or the mouse, makes something easier, changes the
  * balance of the game, or only its picture; all others correct mistakes of the original. An "experiment" is only for the trading bot: the page doesn't show it.
+ * Fixes and conveniences also say what happens without them, in the original: `off`. The page shows "Off: ..." and "On: ...", so neither sentence repeats these words.
  */
-export const OPTION_TEXTS: Readonly<Record<OptionId, { readonly title: string; readonly on: string; readonly kind?: "keyboard" | "mouse" | "convenience" | "balance" | "picture" | "experiment" }>> = {
+export type OptionText = { readonly title: string; readonly on: string } & ({ readonly off: string; readonly kind?: "convenience" }
+    | { readonly off?: never; readonly kind: "keyboard" | "mouse" | "balance" | "picture" | "experiment" });
+
+/** OptionText of each option. */
+export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
     leap_year: {
         title: "Leap years",
+        off: "February always has 28 days.",
         on: "February has 29 days every fourth year.",
     },
     printf_sign_padding: {
         title: "Negative and very large numbers",
+        off: "They can be written wrongly, e.g. \"000-5\".",
         on: "They are written correctly.",
     },
     dbcs_colon: {
         title: "Colon in the battle orders",
-        on: "\"Turn 1 : Attack\", not \"Turn 1   Attack\".",
+        off: "\"Turn 1   Attack\".",
+        on: "\"Turn 1 : Attack\".",
     },
     nominal_speed_sails: {
         title: "Speed in Ship Info",
-        on: "It takes the sails into account, so a Full-rigged Ship no longer seems slow.",
+        off: "It goes by the wrong sails, so a Full-rigged Ship seems slow.",
+        on: "It goes by the ship's own sails.",
     },
     any_key_lost: {
         title: "Any key is enough",
-        on: "Where the game waits for a key, the first one counts. The original misses about every second one.",
+        off: "Where the game waits for a key, it misses about every second one.",
+        on: "The first key counts.",
     },
     panel_power_tacking: {
         title: "Power and Tacking at sea",
-        on: "The two bars are no longer mixed up.",
+        off: "The two bars are mixed up.",
+        on: "Each bar is under its own name.",
     },
     sprites_after_menu: {
         title: "Ships and people after a menu",
-        on: "They no longer vanish for a moment when a menu closes.",
+        off: "They vanish for a moment when a menu closes.",
+        on: "They stay.",
     },
     pocket_watch_time: {
         title: "Pocket Watch",
-        on: "It shows the right time, not \"10:60 PM\" in the morning.",
+        off: "It is wrong, e.g. \"10:60 PM\" in the morning.",
+        on: "It shows the right time.",
     },
     last_item_again: {
         title: "The last item is used only once",
-        on: "The list closes after it, so Enter can't use it again.",
+        off: "The list stays open, and Enter uses the item again and again.",
+        on: "The list closes after it.",
+    },
+    instrument_without_mates: {
+        title: "A sextant, but no mates",
+        off: "Without any mates you have to choose one from an empty list.",
+        on: "Your hero tries it himself at once.",
     },
     market_rate_specialty: {
         title: "Specialties in Market Rate",
-        on: "You see their real price. In the original ten ports with a spice show a wrong one.",
+        off: "Ten ports with a spice show a wrong price for it.",
+        on: "You see the real price.",
     },
     haggle_hero_skill: {
         title: "Negotiation in the market",
-        on: "Only your own skill counts, not your bookkeeper's.",
+        off: "After your first offer your bookkeeper's skill counts, too.",
+        on: "Only your own skill counts.",
     },
     bank_repay_extra_key: {
         title: "Paying back a debt",
-        on: "The bank's last words need one key press, not two.",
+        off: "The bank's last words need two key presses.",
+        on: "One is enough.",
     },
     item_shop_night_greeting: {
         title: "Secret items in the Item Shop",
-        on: "The shop tells you about them while it sells them, from 2:00 to 3:00 at night.",
+        off: "The shop never tells you about them.",
+        on: "It does while it sells them, from 2:00 to 3:00 at night.",
     },
     fortune_duke_rank: {
         title: "A Duke's fortune",
-        on: "The fortune teller no longer tells a Duke how far the next title is. There is none.",
+        off: "The fortune teller says how far a Duke's next title is, though there is none.",
+        on: "Nothing about a next title.",
     },
     recruit_rich: {
         title: "Recruiting with a lot of gold",
-        on: "Everybody who wants to come can, however much gold you have.",
+        off: "With about 400,000 gold or more, you can sometimes recruit only a few.",
+        on: "Everybody who wants to come can.",
     },
     hire_high_rank: {
         title: "Mates for a famous hero",
-        on: "Every title makes it easier to hire mates. In the original the good ones refuse a famous Duke.",
+        off: "Good mates refuse a famous Duke.",
+        on: "Every title makes it easier to hire mates.",
     },
     treat_rumor_wrap: {
         title: "Generous rounds in poor ports",
-        on: "The more you pour, the likelier you hear where goods sell well, in poor ports too.",
+        off: "In poor ports a very generous round never gets you a hint where goods sell well.",
+        on: "The more you pour, the likelier you get one.",
     },
     waitress_job_texts: {
         title: "Job Info from a waitress",
-        on: "She names the port of the letter, where the original leaves a gap.",
+        off: "Where the port of a letter should be, there is a gap.",
+        on: "She names the port.",
+    },
+    waitress_far_goods: {
+        title: "Where Cinnamon and Ivory are sold",
+        off: "No waitress ever knows where you can buy Cinnamon, Nutmeg, Tobacco or Ivory for a job.",
+        on: "She names a port.",
     },
     text_first_letter: {
         title: "Missing first letters",
-        on: "\"the area of\", not \"he area of\".",
+        off: "\"he area of\".",
+        on: "\"the area of\".",
     },
     wages_in_tens: {
         title: "Raises that nobody gets",
-        on: "Wages count in tens of gold. In the original 109 in place of 100 costs you nothing, but still makes a mate more loyal.",
+        off: "109 in place of 100 costs you nothing, but still makes a mate more loyal.",
+        on: "Only what the mate really gets counts.",
     },
     equip_extra_key: {
         title: "Putting something on",
-        on: "The question goes away after YES, without one more key.",
+        off: "After YES the question stays until you press another key.",
+        on: "It goes away at once.",
     },
     ship_table_left: {
         title: "The table of ships goes away",
-        on: "It closes together with Transfer Cargo, Assign Crew and the like.",
+        off: "It stays behind the menu after Transfer Cargo, Assign Crew and the like.",
+        on: "It closes together with them.",
     },
     crew_split_rounding: {
         title: "The sailors that Crew shows",
-        on: "The numbers are right, and they are what counts. In the original 0 % can still show one sailor, who never fights.",
+        off: "0 % can still show one sailor, who never does anything.",
+        on: "The numbers are right, and they are what counts.",
     },
     ending_skip: {
         title: "Skipping an ending",
@@ -1985,6 +2218,11 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, { readonly title: string; r
         on: "Without pressing a button.",
         kind: "mouse",
     },
+    click_between_items: {
+        title: "A click between two items counts, too",
+        on: "It chooses the nearer one. Helps on small screens.",
+        kind: "mouse",
+    },
     keys_ignore_pointer: {
         title: "Keys don't care where the mouse is",
         on: "In the original F4 opens Fleet if the pointer happens to be on that button.",
@@ -1992,17 +2230,24 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, { readonly title: string; r
     },
     auto_save: {
         title: "Save automatically",
-        on: "When you set sail, at most every 5 minutes, in slots 9 and 10 by turns. You can't save there yourself then.",
+        off: "Only you save the game.",
+        on: "It is also saved when you leave a port, at most every 5 minutes, in slots 9 and 10.",
         kind: "convenience",
     },
     quick_battles: {
         title: "Quick battles",
-        on: "The other ships move 4 times as fast, except when your flagship is attacked.",
+        off: "The other ships take their time.",
+        on: "They move 4 times as fast, except when your flagship is attacked.",
         kind: "convenience",
     },
     number_pad_drag: {
         title: "The number pad in your hand",
         on: "Its bar follows the mouse until you let go, so you always reach the maximum. And moving the pad keeps the number.",
+        kind: "mouse",
+    },
+    list_drag: {
+        title: "Dragging scrolls long lists",
+        on: "Pull the ports in Auto Sail up or down. After a quick pull they go on for a while. A click or a tap still chooses.",
         kind: "mouse",
     },
     number_pad_steps: {
@@ -2017,7 +2262,8 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, { readonly title: string; r
     },
     number_pad_enter: {
         title: "Enter, Backspace and Del on the number pad",
-        on: "5 + 3 Enter gives 8, not 5. Backspace deletes a digit, Del all of them.",
+        off: "5 + 3 Enter gives 5. Backspace and Del do nothing.",
+        on: "It gives 8. Backspace deletes a digit, Del all of them.",
         kind: "convenience",
     },
     mouse_wheel: {
@@ -2047,183 +2293,217 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, { readonly title: string; r
     },
     snr_e9_flag_clear: {
         title: "Stories remember what has happened",
-        on: "In the original your NO can make a story forget something. So Joao can get the church's 1,000 gold twice.",
+        off: "Your NO can make a story forget something. So Joao can get the church's 1,000 gold twice.",
+        on: "Stories forget nothing.",
     },
     halved_fame: {
         title: "A warning before you lose half your fame",
-        on: "You are asked first if refusing a mission, giving it up or breaking a contract would cost you half of your fame. Adventure fame is never taken.",
+        off: "Refusing a mission, giving it up or breaking a contract costs half of all your fame, without a warning.",
+        on: "You are asked first, and adventure fame is never taken.",
     },
     snr_e7_negative_gold: {
         title: "Negative amounts of gold in stories",
-        on: "The original would take all your gold, but no story has one.",
+        off: "They would take all your gold, but no story has one.",
+        on: "You would get that much.",
     },
     map_scroll: {
         title: "Scrolling maps",
-        on: "The arrow keys, or a click near a side, move the Port Map and the closer view of the Chart. In the original every key closes them.",
+        off: "Any key closes the Port Map and the closer view of the Chart.",
+        on: "The arrow keys, or a click near a side, move them.",
         kind: "convenience",
     },
     port_destination_tiles: {
         title: "A port as the destination",
-        on: "Key 5 at sea takes a port anywhere on it, not only at its upper left corner.",
+        off: "Key 5 at sea takes a port only at its upper left corner.",
+        on: "Anywhere on the port.",
     },
     village_destination: {
         title: "Villages as destinations",
-        on: "Key 5 at sea takes a village that you have seen, too. The fleet sails there, and your mate asks whether to land.",
+        off: "Key 5 at sea takes only ports.",
+        on: "Also villages that you have seen. When you arrive, your mate asks whether to land.",
         kind: "convenience",
     },
     chart_port_names: {
         title: "Names of ports on the Chart",
-        on: "The closer view names the ports that you know.",
+        off: "The closer view shows ports without names.",
+        on: "It names the ports that you know.",
         kind: "convenience",
     },
     journal_jobs: {
         title: "Jobs in the journal",
+        off: "The journal doesn't mention them.",
         on: "It notes every job that you take, with goods, port and time limit, and how it ended.",
         kind: "convenience",
     },
     auto_sail_by_name: {
         title: "Auto Sail by name",
-        on: "The ports are in alphabetical order, and a letter jumps to the next one.",
+        off: "The ports are listed by region.",
+        on: "They are in alphabetical order, and a letter jumps to the next one.",
         kind: "convenience",
     },
     menus_remember: {
         title: "Menus remember your choice",
+        off: "Every menu begins at its first item.",
         on: "The cursor is where you left it, until you are back in the street or at sea. Save and Load begin at your last slot.",
         kind: "convenience",
     },
     figurehead_question: {
         title: "No worse figurehead by mistake",
+        off: "You can buy a worse one, and the old one is gone.",
         on: "If your ship already has the same one or a better one, the Shipyard asks first.",
         kind: "convenience",
     },
     search_shows_found: {
         title: "Search shows a discovery again",
-        on: "In a village where you have found something, you see its card once more.",
+        off: "Where you have found something, Search says that there is nothing.",
+        on: "You see its card once more.",
         kind: "convenience",
     },
     pad_bookkeeper_offer: {
         title: "A named price on the number pad",
-        on: "When you haggle, it begins with the price that your bookkeeper or the merchant has named.",
+        off: "When you haggle, the number pad begins empty.",
+        on: "It begins with the price that your bookkeeper or the merchant has named.",
         kind: "convenience",
     },
     pad_present_amount: {
         title: "The number pad begins with what there is",
-        on: "For sailors, goods, bunks, guns and wages. Enter keeps the number.",
+        off: "It begins empty.",
+        on: "It begins with the present number of sailors, goods, bunks, guns or wages. Enter keeps it.",
         kind: "convenience",
     },
     pad_last_bet: {
         title: "The last bet on the number pad",
-        on: "At Dice and Black Jack it begins with your last bet, or with the most that you can still bet.",
+        off: "At Dice and Black Jack it begins empty.",
+        on: "It begins with your last bet, or with the most that you can still bet.",
         kind: "convenience",
     },
     captains_without_jobs: {
         title: "New captains without a job",
-        on: "A new ship goes to a mate without a job, if you have one, so your bookkeeper stays your bookkeeper.",
+        off: "A new ship can take your bookkeeper or first mate away from the job.",
+        on: "It goes to a mate without a job, if you have one.",
         kind: "convenience",
     },
     items_sorted: {
         title: "Your items by name",
+        off: "In the order in which you got them.",
         on: "In alphabetical order, in every list.",
         kind: "convenience",
     },
     clock_24h: {
         title: "24-hour clock",
-        on: "20:00, not 8:00 P.M.",
+        off: "8:00 P.M.",
+        on: "20:00.",
         kind: "convenience",
     },
     date_dmy: {
         title: "Dates as day.month.year",
-        on: "17.05.1522 in the journal, not 5/17/1522.",
+        off: "5/17/1522 in the journal.",
+        on: "17.05.1522.",
         kind: "convenience",
     },
     charted_share: {
         title: "How much of the world is charted",
+        off: "Nobody tells you.",
         on: "A cartographer tells you the percentage when you report.",
         kind: "convenience",
     },
     enemy_number_colors: {
         title: "The enemy's numbers in colour",
-        on: "In battles they are red, and yellow on his flagship.",
+        off: "In battles both sides have the same colours.",
+        on: "The enemy's numbers are red, and yellow on the flagship.",
         kind: "convenience",
     },
     escape_without_fighters: {
         title: "Ships without fighters escape",
-        on: "In a battle they begin with Escape, not with Attack.",
+        off: "In a battle all your ships begin with Attack.",
+        on: "Those without fighters begin with Escape.",
         kind: "convenience",
     },
     panel_shows_ship: {
         title: "The panel shows the ship that gets orders",
-        on: "In battles you see the ship that you command or aim at beside the map, not always your flagship.",
+        off: "Beside the map of a battle you always see your flagship.",
+        on: "You see the ship that you command or aim at.",
         kind: "convenience",
     },
     duel_hero_pictures: {
         title: "Heroes look like themselves in duels",
-        on: "Catalina looks like Catalina, not like the same captain every time.",
+        off: "Every opponent looks like the same captain.",
+        on: "Catalina looks like Catalina.",
         kind: "convenience",
     },
     detailed_land: {
         title: "Detailed land",
-        on: "Attempts to more accurately display deserts. Adds random grasslands. Adds snow over cold territories during the winter months.",
+        on: "More accurate deserts. Mixes forests with random grasslands. Adds snow during the winter months.",
+        kind: "picture",
+    },
+    ship_directions: {
+        title: "Ships in eight directions",
+        on: "At sea, ships on a diagonal course are drawn like that, and no longer turn back and forth on the way to a destination.",
         kind: "picture",
     },
     wheel_position: {
         title: "The position under the wheel",
-        on: "Equip a Quadrant, Sextant or Theodolite, and you see your latitude and longitude at sea, as exactly as it measures. You must know Celestial Navigation yourself.",
+        off: "You must use a Quadrant, Sextant or Theodolite each time.",
+        on: "Equip one, and you always see your latitude and longitude at sea, as exactly as it measures. You must know Celestial Navigation yourself.",
         kind: "convenience",
     },
     lookouts_shown_red: {
         title: "More than 12 lookouts in red",
-        on: "More than 12 on a ship don't see any farther.",
+        off: "Nothing shows that more than 12 on a ship don't see any farther.",
+        on: "A number above 12 is red.",
         kind: "convenience",
     },
     market_rate_one_page: {
         title: "Market Rate on one page",
-        on: "You see all goods of a kind at once, also the six Spices and the seven kinds of Food.",
+        off: "Spices, Food and Others need two pages.",
+        on: "You see all goods of a kind at once.",
         kind: "convenience",
     },
     bookkeeper_two_ports: {
         title: "Better advice where to sell",
-        on: "In Log of Goods your bookkeeper names two ports, by what you would really earn there and how far you have to sail. In the original only the one with the highest price, even at the other end of the world.",
+        off: "In Log of Goods your bookkeeper names the port with the highest price, even at the other end of the world.",
+        on: "Two ports, by what you would really earn there and how far you have to sail.",
         kind: "convenience",
     },
     job_goods_hint: {
         title: "Where to buy the goods for a job",
-        on: "When you have to bring somebody goods, any Market tells you which port near by sells them, or at least in what part of the world to look.",
+        off: "You have to know, or to ask a waitress.",
+        on: "Any Market tells you which port near by sells them, or at least in what part of the world to look.",
         kind: "convenience",
     },
     charting_needs_cartography: {
         title: "The world map requires skills",
-        on: "The world map draws only while you or your Chief Navigator has Cartography. However, a new contract with a cartographer lets you sell what you have already charted before. To see your fleet's position on the map at sea, one of you needs Celestial Navigation, and you must carry a Quadrant, Sextant or Theodolite.",
+        on: "The world map draws only while you or your Chief Navigator has Cartography. On the plus side, a new contract with a cartographer lets you sell what you have already charted.\nTo see your fleet's position on the map at sea, one of you needs Celestial Navigation, and you must carry a Quadrant, Sextant or Theodolite.",
         kind: "balance",
     },
     mate_jobs: {
-        title: "Distinct jobs for your mates",
-        on: "Your Chief Navigator sails: Auto Sail, the weather, and a faster ship for you. Your First Mate fights at your side, learns from it, and helps against rats and scurvy. Negotiation, your Bookkeeper's or yours, makes ships cheaper.",
+        title: "More distinct chief mates",
+        on: "Your Chief Navigator sails: Auto Sail, the weather, and a faster ship for you. Your First Mate fights at your side, learns from it, and helps against rats and scurvy. The Bookkeeper's Negotiation (and yours) works in Markets and makes ships cheaper.",
         kind: "balance",
     },
     market_purse: {
         title: "Markets run out of gold",
-        on: "Each month a Market has only so much gold for your goods, the more the higher its Economy, and at most half of it for one kind. Market Rate tells you what is left.",
+        on: "Each market has a limited amount of gold for purchases every month (based on the town's Economy), both total and for separate goods categories.",
         kind: "balance",
     },
     guild_jobs: {
         title: "Better Guild jobs",
-        on: "The better known you are and the richer the port, the farther the Guild sends you, for goods or with them, with letters or after debtors, and the better it pays. The more you are feared, the stronger the pirate that it wants you to beat.",
+        on: "The jobs increase in complexity and rewards based on your fame - you will get longer distance jobs that pay better. At the same time, most jobs no longer require return trips to get the pay.",
         kind: "balance",
     },
     royal_missions: {
         title: "Better missions from your ruler",
-        on: "He wants goods by the shipload and pays half of what they cost, sends you after a certain captain, wants fewer allied ports, or later one certain discovery. Letters and treaties lead you to distant ports. One refusal a year costs you nothing.",
+        on: "Similar to Better Guild jobs - more interesting and complex jobs. It also allows you one refusal per year without punishment.",
         kind: "balance",
     },
     too_much_debt: {
         title: "Too much debt",
-        on: "While you owe the bank too much, Guilds have no jobs for you and palaces don't let you in.",
+        on: "While you owe the bank too much, Guilds give you no jobs and Palaces don't let you in.",
         kind: "balance",
     },
     earned_ships: {
         title: "Bigger ships must be earned",
-        on: "Shipyards sell them only to somebody with enough fame, a title or experience of his own. There are several ways to each ship.",
+        on: "Shipyards sell bigger ships once you have enough fame, a title or experience. There are several ways to each ship.",
         kind: "balance",
     },
     dearer_ports: {
@@ -2243,279 +2523,408 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, { readonly title: string; r
     },
     new_ship_full_slots: {
         title: "New ships when all places are taken",
-        on: "With 10 ships in the fleet and 30 in the docks you can give one in part payment. The original refuses, or damages other ships.",
+        off: "With 10 ships in the fleet and 30 in the docks the Shipyard refuses, or damages other ships.",
+        on: "You can give one in part payment.",
     },
     ship_haggle_esc: {
         title: "Esc while haggling for a ship",
-        on: "Esc means no. In the original you buy it for the full price.",
+        off: "You buy the ship for the full price.",
+        on: "You don't buy it.",
     },
     trade_in_guns: {
         title: "Guns of a ship given in part payment",
-        on: "The new ship gets them. In the original they become useless.",
+        off: "The new ship gets them, but they are useless.",
+        on: "They stay what they were.",
     },
     trade_in_record: {
         title: "Ships overwritten by new ones",
-        on: "However many ships you give in part payment, the others are safe. In the original a new one replaces another after about 30.",
+        off: "After about 30 ships given in part payment or vanished at sea, a new one overwrites another of yours.",
+        on: "Your other ships are safe.",
     },
     trade_in_delivery: {
         title: "A ship in exchange for the finished one",
-        on: "Its sailors, guns and cargo go to the new ship. In the original they are lost, and sometimes the wrong ship is sold.",
+        off: "Its sailors, guns and cargo are lost, and sometimes the wrong ship is sold.",
+        on: "They go to the new ship.",
+    },
+    gift_ship_place: {
+        title: "A place for the ship that waits for you",
+        off: "A ship from your ruler that waits in a Shipyard can lose its place in your fleet to another ship. Then it's gone, or you lose one of your ships in a dock.",
+        on: "Its place is kept.",
     },
     rename_port_esc: {
         title: "Naming a supply port",
-        on: "You stay in the harbor, and aren't sent out into the street.",
+        off: "Afterwards you can find yourself in the street.",
+        on: "You stay in the harbor.",
     },
     dice_ties: {
         title: "Ties in the dice game",
-        on: "You always get your bet back, and half of it on top if you tie with one and beat the other.",
+        off: "Some ties cost you your bet.",
+        on: "You get your bet back, and half of it on top if you tie with one and beat the other.",
     },
     dice_esc_pixel: {
         title: "Dice and the picture of spades",
-        on: "Choosing dice no longer changes a pixel of the spades for Black Jack.",
+        off: "Choosing dice changes a pixel of the spades for Black Jack.",
+        on: "The picture stays as it is.",
     },
     lesson_price_wrap: {
         title: "Price of lessons",
-        on: "With a Charm below 60 you always pay 60,000 gold, not sometimes only 4,464.",
+        off: "With a Charm below 50 they can cost much less, e.g. 4,464 gold.",
+        on: "With a Charm below 60 you always pay 60,000.",
     },
     arrest_fine: {
         title: "Fines of hostile rulers",
-        on: "A ruler takes four fifths of your gold and savings. In the original very rich heroes get richer.",
+        off: "Very rich heroes get richer.",
+        on: "A ruler always takes four fifths of your gold and savings.",
     },
     false_rumor_south: {
         title: "Wrong positions in rumours",
-        on: "A collector's wrong position can be anywhere, not only in the south.",
+        off: "A collector's wrong position is always in the south.",
+        on: "It can be anywhere.",
     },
     wage_loyalty_wrap: {
         title: "Loyalty of badly paid mates",
-        on: "It stops at 0, and doesn't jump to 100 for good.",
+        off: "When it falls below 0 it jumps to 100, for good.",
+        on: "It stops at 0.",
     },
     crew_loss_negative: {
         title: "Crews that live on another ship's supplies",
-        on: "A healthy crew stays alive. In the original it can die in one night if the other crew is ill.",
+        off: "They can all die in one night if the other crew is ill.",
+        on: "A healthy crew stays alive.",
     },
     view_speed: {
         title: "Speed of other fleets in View",
-        on: "You see how fast they really sail. The original often says that they are at anchor.",
+        off: "It is wrong, and many fleets seem to be at anchor.",
+        on: "You see how fast they really sail.",
     },
     shore_plunder_charm: {
         title: "Plundering with little Charm",
-        on: "With 50 or less you lose no more, and it can't jump from 0 to 254.",
+        off: "Below 50 you still lose some, and it can jump from 0 to 254.",
+        on: "With 50 or less you lose no more.",
     },
     ashore_after_card: {
         title: "Where the party waits ashore",
-        on: "It stays there when you look at a discovery in Info. In the original it moves to that village.",
+        off: "When you look at a discovery in Info, the party moves to that village.",
+        on: "It stays where it is.",
     },
     wind_reroll_every_tick: {
-        title: "Winds after a night in the Lodge",
-        on: "The wind changes every four hours, not every 20 minutes, also after you load a game.",
+        title: "Storms after saving or loading",
+        off: "After you save, load or sleep in the Lodge, wind and weather change every 20 minutes until midnight, and a storm does its damage 12 times as often.",
+        on: "Always every four hours.",
     },
     missing_ship_name: {
         title: "Which ship is missing",
-        on: "When you lose a ship at sea, your mate names the right one.",
+        off: "Your mate often names the wrong one.",
+        on: "The right one.",
     },
     permit_as_marque: {
         title: "A pirate with a Tax Free Permit",
-        on: "After a battle Portugal's permit no longer counts as a letter of marque.",
+        off: "After a battle Portugal's permit counts as a letter of marque.",
+        on: "It doesn't.",
     },
     cannon_rng_view: {
         title: "Volleys that nobody sees",
-        on: "It makes no difference to a battle which part of the map you look at.",
+        off: "Which part of the map you look at changes how the battle goes on.",
+        on: "It makes no difference.",
     },
     duel_beats_all: {
         title: "Whom a duel beats",
-        on: "Only that commodore's fleet. In the original every fleet in the battle, even the one that helps you.",
+        off: "Every other fleet in the battle, even the one that helps you.",
+        on: "Only that commodore's fleet.",
     },
     duel_armour_wrap: {
         title: "Heavy armour in duels",
-        on: "No armour makes you invulnerable. In the original Crusader Armor does when you Parry after a Slash or a Strike.",
+        off: "Some moves make you invulnerable, e.g. in Crusader Armor a Parry after a Slash or a Strike.",
+        on: "No armour does that.",
     },
     duel_armour_sum: {
         title: "Two armours at once",
-        on: "Only your best armour counts. In the original one that you gave away can count again, and then every hit hurts far more.",
+        off: "With 20 items, Joao's story can take the armour that you wear. Bought again, it counts together with your next one, and if both are heavy, every hit hurts far more.",
+        on: "Only your best armour counts.",
     },
     duel_helper_free: {
         title: "A duel against the enemy's helper",
-        on: "If you lose it, you lose the battle. In the original his ship loses its crew, as if you had won.",
+        off: "If you lose it, his ship loses its crew, as if you had won.",
+        on: "If you lose it, you lose the battle.",
     },
     flee_right_edge: {
         title: "Where ships flee to",
-        on: "They make for the nearest edge with open sea, not for a shore.",
+        off: "Often to a shore, where they can't get away.",
+        on: "To the nearest edge with open sea.",
     },
     plan_changes_orders: {
         title: "Plan in a battle",
-        on: "Closing Plan with Esc changes nothing. In the original your ships stop attacking.",
+        off: "Closing Plan with Esc makes your ships stop attacking.",
+        on: "Only what you have chosen there changes.",
     },
     course_step_back: {
         title: "Taking back a step in a battle",
-        on: "Your flagship sails the course that you see, without the step that you took back.",
+        off: "Your flagship still sails the step that you took back.",
+        on: "It sails the course that you see.",
     },
     order_lost_ship: {
         title: "Targets where a ship was lost",
-        on: "Your ships attack the one that you see, not one that sank there before.",
+        off: "Your ships can make for the ship that sank there, not for the one that you see.",
+        on: "They attack the one that you see.",
     },
     boarder_without_crew: {
         title: "A boarder without a crew",
-        on: "A ship that loses its last sailors while boarding is a wreck, and nobody hunts it any more.",
+        off: "A ship that loses its last sailors while boarding stays, and others go on hunting it.",
+        on: "It is a wreck.",
     },
     pirate_shot_setup: {
         title: "The shots of pirates",
-        on: "All pirates have as many as war fleets. In the original four of the ten have as few as merchants.",
+        off: "Four of the ten pirates have as few as merchants.",
+        on: "All have as many as war fleets.",
     },
     crewless_flagship: {
         title: "A flagship without a crew",
-        on: "The enemy's flagship has a crew. In the original it can be an empty ship, and you win at once.",
+        off: "The enemy's flagship can be an empty ship, and you win at once.",
+        on: "It always has a crew.",
     },
     combat_share: {
         title: "How many sailors fight",
-        on: "As many as you see in Crew. In the original the lookouts fight too, usually twice as many men.",
+        off: "The lookouts fight, too, usually twice as many men as you see in Crew.",
+        on: "As many as you see in Crew.",
     },
     surrender_share: {
         title: "Surrender to a war fleet",
-        on: "It takes two thirds of your gold and cargo, as it says, not one.",
+        off: "They say two thirds of your gold and cargo, but take one.",
+        on: "They take two.",
     },
     captured_count: {
         title: "How many ships are captured",
-        on: "After a victory you hear how many you can choose from, not how many there were.",
+        off: "After each ship that you take you hear the same number again.",
+        on: "You hear how many are left.",
+    },
+    escaped_not_captured: {
+        title: "Capturing ships that have escaped",
+        off: "After a victory you can also take ships that have fled, if you see the place where they left the battle.",
+        on: "Only ships that are still there.",
     },
     storm_sound_lost: {
         title: "The sound of a storm",
-        on: "You hear it again after something strange has happened at sea.",
+        off: "It is gone after something strange has happened at sea.",
+        on: "You hear it again.",
     },
     port_seizure: {
         title: "Nations take ports from each other",
+        off: "They never do.",
         on: "A nation can conquer the ports of a weaker one that it blockades, e.g. Turkey those of Italy.",
     },
     hunt_hero: {
         title: "Nations hunt you",
+        off: "They never do.",
         on: "Once you have a title, a nation that hates you sends its warships after you.",
     },
     rival_growth: {
         title: "The leader of the pirates",
-        on: "Antonio Khan grows with you, like your other rivals.",
+        off: "Antonio Khan stays as he is while your other rivals grow with you.",
+        on: "He grows, too.",
     },
     fleets_by_power: {
         title: "New ships for each nation",
-        on: "Each nation gets them by its own power, not by Portugal's.",
+        off: "All nations get them by Portugal's power.",
+        on: "Each nation by its own.",
     },
     commander_ships: {
         title: "Fleets without enough ships",
-        on: "A fleet gets a new commander once it has four or five ships, not just one.",
+        off: "A fleet with only one ship gets a new commander.",
+        on: "Only one with four or five ships.",
     },
     battle_nations: {
         title: "Battles between nations",
-        on: "The two that fight like each other less. In the original it often hits another one.",
+        off: "After a battle the wrong nations often like each other less.",
+        on: "The two that have fought.",
+    },
+    defector_helpers: {
+        title: "Friends and enemies after you have changed sides",
+        off: "After Defect the fleets of your old nation go on helping you, and its enemies go on hunting you. Your new nation doesn't count.",
+        on: "Your present nation's fleets help you, and its enemies may hunt you.",
     },
     pirates_merchants: {
         title: "Pirates attack merchants",
-        on: "Those who are after merchants leave warships alone.",
+        off: "Those who are after merchants attack warships, too.",
+        on: "Only merchants.",
+    },
+    merchant_gives_up_fame: {
+        title: "Fame for merchants who give up",
+        off: "A weak merchant gives up as often as you attack him, and you get Piracy Fame each time.",
+        on: "Only once a month for the same fleet.",
     },
     pirates_target: {
         title: "Whom the pirates choose",
-        on: "They go for the richest of their enemies.",
+        off: "Often not the richest of their enemies.",
+        on: "The richest one.",
     },
     fleets_in_streets: {
         title: "Fleets near your port",
-        on: "They keep to the sea while you are in town, and no longer end up on land.",
+        off: "While you are in town, some end up on land.",
+        on: "They keep to the sea.",
     },
     fleet_no_way_heading: {
         title: "Fleets that find no way",
-        on: "They no longer jump to the south when land is in their way.",
+        off: "They jump to the south when land is in their way.",
+        on: "They don't.",
     },
     chart_far_south: {
         title: "The Chart in the far south",
-        on: "You can open it at the southern edge of the world, too. The original can hang there.",
+        off: "The game can hang if you open it at the southern edge of the world.",
+        on: "It opens there, too.",
     },
     waypoint_corner: {
         title: "Fleets that leave your part of the sea",
-        on: "They sail on. In the original they turn back and can't get away until you have gone.",
+        off: "They turn back, and can't get away until you have gone.",
+        on: "They sail on.",
     },
     auto_sail_no_way: {
         title: "Auto Sail into unknown waters",
-        on: "If your first mate knows no way, the fleet stays, and doesn't sail off in a wrong direction.",
+        off: "If your first mate knows no way, he sails off in a wrong direction.",
+        on: "The fleet stays where it is.",
     },
     cargo_speed_wrap: {
         title: "Ships with much cargo",
-        on: "The more a ship carries, the slower it is, also with more than 327 units.",
+        off: "With more than 327 units a ship is as fast as an empty one.",
+        on: "The more it carries, the slower it is.",
     },
     retirement_date_text: {
         title: "The last day of the game",
-        on: "The text at the end says 1553, not 1554.",
+        off: "The text at the end says 1554.",
+        on: "It says 1553.",
     },
     book_page_wait: {
         title: "The pages of the book at the end",
-        on: "Each stays for up to 11 seconds after it is written, a short one longest.",
+        off: "Each stays for 0 to 4 seconds, by chance.",
+        on: "For 2 to 11 seconds, a short one longest.",
+    },
+    title_music_again: {
+        title: "Music in the title menu",
+        off: "After a game in which BGM is off, the title menu is silent, too.",
+        on: "It always has its music.",
     },
     launcher_beep: {
         title: "The beep at the start",
-        on: "It is gone.",
+        off: "The game beeps.",
+        on: "It is silent.",
     },
     bank_small_deposit: {
         title: "Small deposits",
-        on: "The bank takes any amount, even if you have less than 1,000 gold.",
+        off: "With 1,000 gold or less you can't deposit any.",
+        on: "The bank takes any amount.",
     },
     market_same_goods: {
         title: "More of the same goods",
-        on: "A ship with five kinds of goods can take more of one of them.",
+        off: "A ship with five kinds of goods takes nothing more.",
+        on: "It can take more of the kinds that it has.",
     },
     locate_price: {
         title: "The price of Locate",
-        on: "Exactly 20,000 gold are enough, which is what it costs.",
+        off: "It costs 20,000 gold, but exactly 20,000 aren't enough.",
+        on: "They are enough.",
     },
     rumor_villages: {
         title: "The collectors' rumours",
-        on: "They can be about any village. In the original about half of them never come up.",
+        off: "About half of the villages never come up.",
+        on: "They can be about any village.",
     },
     january_jobs: {
         title: "The Guild's jobs in January",
+        off: "They are the same every year.",
         on: "They change from year to year, as in the other months.",
     },
     jobs_while_ruler_waits: {
         title: "The Guild's jobs while the ruler waits",
-        on: "They change from day to day, as at other times. In the original they stay the same until you have seen him.",
+        off: "They stay the same until you have seen the ruler.",
+        on: "They change from day to day.",
+    },
+    debtor_named_first: {
+        title: "The debtor before the Bank has named him",
+        off: "Until the Bank has told you who your debtor is, a stranger counts as him, and pays you up to 7,000,000 gold if you meet him.",
+        on: "Nobody owes anything until the Bank has told you who it is.",
+    },
+    job_person_exists: {
+        title: "Jobs about people who are gone",
+        off: "The Bank or the Guild can send you to a captain whom you have already beaten. He isn't in any port, so you can't do the job.",
+        on: "They only send you to people who are there.",
+    },
+    own_story_first: {
+        title: "A job that locks you in a port",
+        off: "Where a job or a mission has something to say in a building, your own story waits. In five places it then never goes on, and the Harbor doesn't let you leave.",
+        on: "Your own story comes first, and the job waits for your next visit.",
+    },
+    story_opens_palace: {
+        title: "Ali without a title in Istanbul",
+        off: "The Sultan sends for Ali, but without a title the guard doesn't let him in, and he can't leave Istanbul before he has been there.",
+        on: "The guard lets him in.",
     },
     discovery_mission_left: {
         title: "The ruler's wish for discoveries",
-        on: "He only asks for them if there are enough left in the world. If not, he wants a treasure.",
+        off: "The ruler can ask for more than there is left in the world.",
+        on: "Only if enough are left. If not, he wants a treasure.",
+    },
+    treasure_map_once: {
+        title: "The map of a treasure that you have found",
+        off: "After you have dug up your ruler's treasure, the guest in the Pub sells you its map again for 1,000 gold.",
+        on: "He doesn't sell it a second time.",
+    },
+    catalina_ending_pirates: {
+        title: "The last battle of Catalina's story",
+        off: "Once she has fought against Martinez's ships, a victory over anybody ends her story, even over a merchant.",
+        on: "Only a victory over his ships ends it.",
     },
     treasure_search_ends: {
         title: "The ruler's wish for a treasure",
-        on: "He only asks for one if there is still one to be found. If not, he wants discoveries. The original can hang there.",
+        off: "The game can hang when no treasure is left.",
+        on: "Then the ruler wants discoveries.",
     },
     treasure_map_crosses: {
         title: "One cross on a treasure map",
-        on: "Only at its own place. In the original every village on the map has one.",
+        off: "Every village on the map has one.",
+        on: "Only the right place.",
     },
     hidden_ports_unmentioned: {
         title: "Hidden ports stay unnamed",
-        on: "Nobody mentions Sakai, Nagasaki or Changan, or sends you there, while Joao's or Ernst's story hides them.",
+        off: "People talk about Sakai, Nagasaki and Changan, and send you there, while Joao's or Ernst's story hides them.",
+        on: "Nobody mentions them until they can be found.",
     },
     rumor_fake_kept: {
         title: "A rumour for a month",
-        on: "A collector sticks to his position until the next month, even to a wrong one, so asking again doesn't give it away.",
+        off: "Asking a collector again and again shows which position is the right one.",
+        on: "The collector sticks to one until the next month, even to a wrong one.",
     },
     blackjack_sequence: {
         title: "Queen, king and ace in Black Jack",
-        on: "In the same suit they are a sequence. In the original the ace has to be of the next suit.",
+        off: "They are a sequence only with the ace of the next suit.",
+        on: "With the ace of their own suit.",
     },
     pub_palette: {
         title: "Colours in the Pub",
-        on: "They are right again after Recruit Crew, not only when you leave.",
+        off: "They are wrong after Recruit Crew, until you leave.",
+        on: "They are right again at once.",
     },
     defect_ships: {
         title: "Ships after Defect",
-        on: "Your new ruler has none waiting for you. In the original there can be some left from before, all Balsas.",
+        off: "Your new ruler can have some left for you from before, all Balsas.",
+        on: "None are waiting for you.",
     },
     buy_goods_advance: {
         title: "The advance for Buy Goods",
-        on: "The head trader gives what the goods cost, at most 10,000 gold. In the original it's always 10,000, even for goods worth 1,000.",
+        off: "Always 10,000 gold, even for goods worth 1,000.",
+        on: "What the goods cost, at most 10,000 gold.",
+    },
+    transport_given_up: {
+        title: "Goods that never arrive",
+        off: "If you give up Transport Goods or come too late, you keep the head trader's goods for nothing.",
+        on: "You have to pay for them. The head trader tells you how much before you give up.",
     },
     market_rise_wrap: {
         title: "Large purchases and the prices",
-        on: "The more you buy or sell at once, the more the prices change. In the original a very large deal can change almost nothing.",
+        off: "After a very large deal they may hardly change.",
+        on: "The more you buy or sell at once, the more they change.",
     },
     helm_shown_red: {
         title: "Too few at the helm in red",
-        on: "Below its Minimum Crew at the helm a ship is slower.",
+        off: "Nothing shows that a ship has too few.",
+        on: "The number is red below the Minimum Crew, which makes a ship slower.",
     },
 };
 
@@ -2532,13 +2941,13 @@ export interface FixGroup {
 export const FIX_GROUPS: readonly FixGroup[] = [
     {
         title: "Economy",
-        main: ["market_rise_wrap", "buy_goods_advance", "haggle_hero_skill", "market_same_goods", "arrest_fine", "lesson_price_wrap", "dice_ties", "bank_small_deposit", "locate_price"],
+        main: ["market_rise_wrap", "buy_goods_advance", "transport_given_up", "haggle_hero_skill", "market_same_goods", "arrest_fine", "lesson_price_wrap", "dice_ties", "bank_small_deposit", "locate_price"],
         small: ["market_rate_specialty", "blackjack_sequence", "bank_repay_extra_key", "dice_esc_pixel"],
     },
     {
         title: "Ships, shipyard and harbor",
         main: ["new_ship_full_slots", "trade_in_delivery", "trade_in_guns"],
-        small: ["trade_in_record", "ship_haggle_esc", "rename_port_esc", "nominal_speed_sails", "ship_table_left"],
+        small: ["gift_ship_place", "trade_in_record", "ship_haggle_esc", "rename_port_esc", "nominal_speed_sails", "ship_table_left"],
     },
     {
         title: "Crew and mates",
@@ -2552,24 +2961,41 @@ export const FIX_GROUPS: readonly FixGroup[] = [
     },
     {
         title: "Battles and duels",
-        main: ["plan_changes_orders", "combat_share", "duel_armour_wrap", "crewless_flagship", "duel_helper_free", "duel_beats_all", "surrender_share", "pirate_shot_setup", "flee_right_edge", "permit_as_marque"],
+        main: ["plan_changes_orders", "combat_share", "escaped_not_captured", "merchant_gives_up_fame", "duel_armour_wrap", "crewless_flagship", "duel_helper_free", "duel_beats_all", "surrender_share", "pirate_shot_setup", "flee_right_edge", "permit_as_marque"],
         small: ["course_step_back", "order_lost_ship", "boarder_without_crew", "duel_armour_sum", "captured_count", "cannon_rng_view", "dbcs_colon"],
     },
     {
         title: "Nations, pirates and other fleets",
-        main: ["hunt_hero", "port_seizure", "pirates_merchants", "pirates_target", "rival_growth", "fleets_by_power", "commander_ships", "battle_nations", "defect_ships"],
+        main: ["hunt_hero", "port_seizure", "pirates_merchants", "pirates_target", "rival_growth", "fleets_by_power", "commander_ships", "battle_nations", "defector_helpers", "defect_ships"],
         small: ["waypoint_corner", "fleets_in_streets", "fleet_no_way_heading"],
     },
     {
         title: "People and stories",
-        main: ["halved_fame", "snr_e9_flag_clear", "hidden_ports_unmentioned", "rumor_villages", "rumor_fake_kept", "treat_rumor_wrap", "false_rumor_south", "january_jobs", "jobs_while_ruler_waits", "discovery_mission_left", "treasure_search_ends"],
-        small: ["item_shop_night_greeting", "waitress_job_texts", "fortune_duke_rank", "snr_e7_negative_gold", "book_page_wait"],
+        main: ["halved_fame", "debtor_named_first", "snr_e9_flag_clear", "hidden_ports_unmentioned", "rumor_villages", "rumor_fake_kept", "treat_rumor_wrap", "false_rumor_south", "january_jobs", "jobs_while_ruler_waits", "discovery_mission_left", "treasure_search_ends"],
+        small: ["own_story_first", "catalina_ending_pirates", "story_opens_palace", "item_shop_night_greeting", "waitress_far_goods", "treasure_map_once", "job_person_exists", "waitress_job_texts", "fortune_duke_rank", "snr_e7_negative_gold", "book_page_wait"],
     },
     {
         title: "Time, items and texts",
-        main: ["leap_year", "last_item_again", "treasure_map_crosses", "launcher_beep"],
-        small: ["any_key_lost", "equip_extra_key", "pocket_watch_time", "retirement_date_text", "text_first_letter", "printf_sign_padding", "pub_palette"],
+        main: ["leap_year", "last_item_again", "treasure_map_crosses", "title_music_again", "launcher_beep"],
+        small: ["instrument_without_mates", "any_key_lost", "equip_extra_key", "pocket_watch_time", "retirement_date_text", "text_first_letter", "printf_sign_padding", "pub_palette"],
     },
+];
+
+/** A topic in the list of conveniences, as the settings show it. */
+export interface ConvenienceGroup {
+    readonly title: string;
+    readonly options: readonly OptionId[];
+}
+
+/** Each of them once, but for `auto_save`, which is with the saved games. */
+export const CONVENIENCE_GROUPS: readonly ConvenienceGroup[] = [
+    { title: "Number pad", options: ["number_pad_enter", "pad_present_amount", "pad_bookkeeper_offer", "pad_last_bet"] },
+    { title: "Menus, lists and dates", options: ["menus_remember", "items_sorted", "clock_24h", "date_dmy"] },
+    { title: "Trade and jobs", options: ["market_rate_one_page", "bookkeeper_two_ports", "job_goods_hint", "journal_jobs"] },
+    { title: "Ships and mates", options: ["figurehead_question", "captains_without_jobs", "lookouts_shown_red"] },
+    { title: "Sailing and maps", options: ["auto_sail_by_name", "village_destination", "chart_port_names", "map_scroll", "wheel_position"] },
+    { title: "Discoveries", options: ["search_shows_found", "charted_share"] },
+    { title: "Battles and duels", options: ["quick_battles", "escape_without_fighters", "panel_shows_ship", "enemy_number_colors", "duel_hero_pictures"] },
 ];
 
 /**

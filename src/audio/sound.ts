@@ -121,7 +121,7 @@ export class Sound {
         try {
             await context.resume();
         } catch (e) {
-            if (!this.#closed) {
+            if (!this.#closed && context.state !== "interrupted") { // iOS: a phone call, for example. The next tap tries again
                 throw e;
             }
         }

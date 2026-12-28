@@ -10,7 +10,7 @@ import { text_printf } from "../../kl/text/printf.ts";
 import { assets } from "../../machine/assets.ts";
 import { ds, ram } from "../../machine/mem.ts";
 import { idiv16, s16, u16, type u8 } from "../../x86/int.ts";
-import { ui_yes_no } from "../ui/menu.ts";
+import { set_forgotten_window, ui_yes_no } from "../ui/menu.ts";
 import { ui_name_keyboard } from "../ui/name_entry.ts";
 import { ui_grid_picker } from "../ui/picker.ts";
 import { pic_draw_graph_record } from "../ui/pictures.ts";
@@ -147,6 +147,7 @@ export function newgame_select_hero(keep_cycle: u16): s16 {
             place.top = g.hero_portrait_pos(i, 1);
             place.bottom = s16(place.top + PORTRAIT_H);
         }
+        set_forgotten_window(HEROES, 0, 0, 0, 0); // it has none
         hero = ui_grid_picker(HEROES, HEROES, keep_cycle === 0 ? 0x81 : 0x80);
         if (hero === ID_NONE) {
             if (g.pal_invert === 0) {

@@ -6,8 +6,13 @@ Changes made only here are lost with the next one.
 ## Commands
 - `npm install`, then `npm run original -- <folder, zip file or address of a zip file>`: puts the files of the English DOS release into `game/`. Each is
   checked by its hash. They are not in git and must never be committed; neither are the player's saved games (`game/KOUKAI2.DAT`).
-- `npm run dev`: builds, rebuilds after each change and serves the page over https at port 8080 (`PORT=...`), also for other devices. The certificate is
-  signed by itself, so the browser warns the first time.
+- `npm run music -- <folder, zip file or address of a zip file>`: puts the CD soundtrack (18 MP3 files, recognised by their names) into `music/`, not in git either. The page plays it in place of the game's
+  own music if it is there (`src/audio/cd_music.ts`).
+- `npm run dev`: builds, rebuilds after each change and serves the page at http://localhost:8080/ (`PORT=...`). `npm run dev -- --https`: over https, also for
+  other devices. That certificate is signed by itself, so the browser warns the first time.
+- `npm run build`: the finished page in `dist/`. It runs from any server for static files with https. The game needs shared memory; if the server doesn't send the
+  headers for that, the page's service worker adds them (`src/shell/isolation.ts`). The CD soundtrack is in it, too, if `music/` has it.
+- `.github/workflows/pages.yml` builds the page and puts it on GitHub Pages. What it needs in the settings of the repo is written there.
 - `npm run typecheck`: the types. webpack only erases them, so a build doesn't find mistakes in them.
 - `npm test`: all unit tests, some minutes on all processors. They need the original's files; the first run makes a few more from them, half a minute.
   `npm test -- test/shell.test.ts` runs one file, `--test-name-pattern=...` picks tests by name.

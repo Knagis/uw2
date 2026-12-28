@@ -1,7 +1,7 @@
 // Harbor > Moor: the dock of a capital keeps up to five of the hero's ships. He can store one, fetch one, or exchange one for another (port.md
 // section 6). A moored ship has a place from SLOT_DOCK_FIRST on, with the port in place of the captain.
 import { G, g } from "../../gen/globals.ts";
-import type { PersonId, ShipSlotId } from "../../gen/ids.ts";
+import type { PersonId, PortId, ShipSlotId } from "../../gen/ids.ts";
 import { DOCK_SLOTS, FLEET_SHIPS, ID_NONE, PORT_DOCK_FLAG, SLOT_DOCK_FIRST } from "../../gen/limits.ts";
 import { gfx_fill_rect } from "../../kl/gfx/fill.ts";
 import { uint_min } from "../../kl/math.ts";
@@ -14,16 +14,17 @@ import { s16, shl16, u16, u8 } from "../../x86/int.ts";
 import { first_mate_says, fleet_list_free_mates, new_captain, person_list_hero_and_crew, Post } from "../core/crew.ts";
 import { pal_select_time_of_day } from "../core/daylight.ts";
 import { text_print_message } from "../core/messages.ts";
-import { person_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../core/tables.ts";
+import { person_ptr, port_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../core/tables.ts";
+import { opt } from "../options.ts";
 import { choose_from_list, List } from "../ui/list.ts";
 import { set_hit_rect, ui_menu } from "../ui/menu.ts";
 import { CANCELLED, Grid, ui_grid_picker } from "../ui/picker.ts";
-import { dialog_vendor_say, vendor_says } from "../ui/talk.ts";
+import { dialog_vendor_say, vendor_says, vendor_says_ours } from "../ui/talk.ts";
 import { ui_window_close, ui_window_open } from "../ui/window.ts";
 import { building_draw_screen, building_draw_wall_backdrop, building_restore_screen, ui_draw_parchment, with_menu } from "./building.ts";
 import { vendor_asks } from "./questions.ts";
 import { ship_card_of_slot } from "./ship_card.ts";
-import { fleet_count_active_ships, is_free, is_ship, ship_compact_slots, ship_list_free_slots, ship_list_not_hero_captained, ship_swap_slots } from "./ships.ts";
+import { fleet_count_active_ships, free_fleet_places, is_being_built, is_free, is_ship, ship_compact_slots, ship_list_free_slots, ship_list_not_hero_captained, ship_swap_slots } from "./ships.ts";
 import { Building } from "./town.ts";
 
 /** Ships that fit into the dock of a port. */
@@ -138,13 +139,25 @@ export function harbor_moor_store(): void {
     vendor_says(Say.stored);
 }
 
-/** The first free place in the fleet. There is one, or the caller would have said that nobody can sail the ship. */
+/**
+ * The first place in the fleet for a ship from the dock. There is one, or the caller would have said that there is none. A ship that waits for the hero in a Shipyard doesn't count, so the other one takes
+ * its place: option `gift_ship_place`.
+ */
 function free_place(): ShipSlotId {
     let slot: ShipSlotId = 0;
-    while (slot < SLOT_DOCK_FIRST && is_ship(ship_slot_ptr(slot))) {
+    while (slot < SLOT_DOCK_FIRST && (opt.gift_ship_place ? !is_free(ship_slot_ptr(slot)) : is_ship(ship_slot_ptr(slot)))) {
         slot++;
     }
     return slot;
+}
+
+/** The port in whose Shipyard a ship with a place in the fleet waits for the hero. */
+function waits_in(): PortId {
+    let slot: ShipSlotId = 0;
+    while (slot < SLOT_DOCK_FIRST - 1 && !is_being_built(ship_slot_ptr(slot))) {
+        slot++;
+    }
+    return u8(supply_ptr(slot).captain & ~PORT_DOCK_FLAG);
 }
 
 /** Moor > Commission: a ship in the dock sails with the fleet again, without sailors. The first free mate becomes its captain. @addr 1E5F:A458 */
@@ -156,6 +169,10 @@ export function harbor_moor_commission(): void {
     }
     if (g.moor_captain_count === g.moor_fleet_count) {
         first_mate_says(Say.no_mate);
+        return;
+    }
+    if (opt.gift_ship_place && free_fleet_places() === 0) {
+        vendor_says_ours("moor_no_place", port_ptr(waits_in()).name);
         return;
     }
     let from: ShipSlotId;

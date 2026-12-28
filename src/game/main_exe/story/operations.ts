@@ -18,6 +18,7 @@ import { refusal_ends_at } from "../core/job_journal.ts";
 import { opt } from "../options.ts";
 import { drawn_mission } from "../port/adventure_missions.ts";
 import { takes_adventure_fame } from "../port/halved_fame.ts";
+import { is_gone } from "../port/job_people.ts";
 import { FIRST_MISSION, Job, Var } from "../port/job.ts";
 import { is_left_in_peace, overlooks_refusal_in_story } from "../port/royal_missions.ts";
 import { ui_wait_key_caret } from "../ui/caret.ts";
@@ -112,18 +113,19 @@ function assign_system_value(to: u8, target: u8, what: u8): boolean {
 
 /**
  * Option `hidden_ports_unmentioned`: what the shared story reads from a person's record. In a port that the hero's story hides, he counts as being nowhere (FFh): so a
- * debtor there (the Bank's job in section 5 draws one of the persons 79 to 119; Jack Diffson lives in Nagasaki) is drawn anew.
+ * debtor there (the Bank's job in section 5 draws one of the persons 79 to 119; Jack Diffson lives in Nagasaki) is drawn anew. Option `job_person_exists`: the same
+ * for somebody who doesn't exist any more.
  */
 function seen_by_story(at: u16): u8 {
     const value = ds.rd8(at);
     const offset = u16(at - PERSONS.base); // below the table it is large
     const is_port = g.snr_vars_ptr === G.snr_shared_vars && offset < PERSONS.count * PERSONS.size && urem16(offset, PERSONS.size) === PERSON_PORT;
-    return is_port && is_unmentioned(value) ? ID_NONE : value;
+    return is_port && (is_unmentioned(value) || is_gone(u8(udiv16(offset, PERSONS.size)))) ? ID_NONE : value;
 }
 
 /**
  * A variable, a flag, or the place whose address is in a variable gets a value. Only a number for a variable or for such a place can have two bytes, so this
- * operation is 3 or 4 bytes long. Options `hidden_ports_unmentioned`: see seen_by_story; `halved_fame`: see takes_adventure_fame;
+ * operation is 3 or 4 bytes long. Options `hidden_ports_unmentioned` and `job_person_exists`: see seen_by_story; `halved_fame`: see takes_adventure_fame;
  * `royal_missions`: see is_left_in_peace.
  * @addr 2DFF:514E
  */

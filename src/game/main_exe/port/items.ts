@@ -314,7 +314,10 @@ export function item_use_emergency(item: ItemId, record: Item): void {
 const CELESTIAL_NAVIGATION = 0x10; // person_t.skills
 const WOMAN = 0x10; // person_t.nation_flags
 
-/** The hero can't do it himself: which mate does? Returns 1 if the player chose one who can, 0 if he gives up. @addr 1E5F:BB1C */
+/**
+ * The hero can't do it himself: which mate does? Returns 1 if the player chose one who can, 0 if he gives up. Without mates the list is empty, and Enter chooses who was first in the last one: option
+ * `instrument_without_mates`. @addr 1E5F:BB1C
+ */
 export function item_pick_celestial_mate(): s16 {
     for (;;) {
         const mate = choose_from_list(List.mate, fleet_count_mates());
@@ -344,8 +347,11 @@ export function item_use_instrument(record: Item): void {
     }
     let mistake: s16 = 0;
     if ((g.hero.skills & CELESTIAL_NAVIGATION) === 0) {
-        say(757);
-        if (!item_pick_celestial_mate()) {
+        const has_mates = !opt.instrument_without_mates || fleet_count_mates() > 0;
+        if (has_mates) {
+            say(757);
+        }
+        if (!has_mates || !item_pick_celestial_mate()) {
             ui_person_say(g.hero_id);
             const woman = (g.hero.nation_flags & WOMAN) !== 0;
             text_print_message(woman ? 758 : 759);

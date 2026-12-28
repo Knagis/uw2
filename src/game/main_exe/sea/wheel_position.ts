@@ -12,7 +12,8 @@ import { gfxTrace } from "../../machine/gfx_trace.ts";
 import { ds } from "../../machine/mem.ts";
 import { withBuffer } from "../../machine/stack.ts";
 import { plainText, type TextArg, textShown } from "../../machine/text_trace.ts";
-import { GAME_H, gameRow, Op, screen } from "../../machine/vga.ts";
+import { Op, screen } from "../../machine/vga.ts";
+import { BELOW_WHEEL } from "../../shared/front_buffer.ts";
 import { idiv16, imul16, irem16, s16, shl16, u16, urem16 } from "../../x86/int.ts";
 import { hero_knows_instruments, worn_instrument } from "../core/instrument.ts";
 import { with_message } from "../core/messages.ts";
@@ -26,10 +27,9 @@ const HALF_WORLD = 1080, TILES_PER_DEGREE = 6, EDGE_EAST_OF_GREENWICH = 0x7BD, E
 const ROWS_PER_8_DEGREES = 57;
 const Message = { north: 126, south: 127, east: 128, west: 129 } as const; // "\n%d@N", "%d@E": @ is the font's sign for degrees; not a table size
 
-/** In pixels of the whole picture: the middle of the wheel, and the row 8 below the game's picture. */
-const MIDDLE_X = 552, TOP = gameRow(GAME_H) + 8;
-/** What is cleared before a reading is written: the widest one, "90@N 180@W", is 80 pixels. */
-const AREA = { x: MIDDLE_X - 48, w: 96 } as const;
+/** What is cleared before a reading is written, in pixels of the whole picture; the widest one, "90@N 180@W", is 80 pixels. In small windows the page moves it up into the picture (shell/present.ts). */
+const AREA = { x: BELOW_WHEEL.left, w: BELOW_WHEEL.width } as const;
+const TOP = BELOW_WHEEL.top, MIDDLE_X = AREA.x + 48;
 /** The light colour of the panels. */
 const COLOR = 7;
 

@@ -3,7 +3,7 @@
 import { G } from "../gen/globals.ts";
 import { FAME, ID_NONE, PERSONS, PORTS, SAVE_HEADER_SIZE, SAVE_SLOT_SIZE, SAVE_SLOTS, STATE_BASE } from "../gen/limits.ts";
 import { Person, Port } from "../gen/types.ts";
-import { isExtras } from "./save_extras.ts";
+import { isExtras, readExtras, readSettings, writeExtras } from "./save_extras.ts";
 
 export const SAVE_FILE = "KOUKAI2.DAT";
 const FILE_SIZE = SAVE_HEADER_SIZE + SAVE_SLOTS * SAVE_SLOT_SIZE;
@@ -33,6 +33,15 @@ export interface SavedSlot {
 
 /** Has this file the size of a KOUKAI2.DAT? Behind the slots it may have what the port's options keep (save_extras.ts). */
 export const hasSaveFileSize = (data: Uint8Array): boolean => data.length === FILE_SIZE || (data.length > FILE_SIZE && isExtras(data.subarray(FILE_SIZE)));
+
+/** The page's settings that came with this file (save_extras.ts). Undefined: none, it isn't one that was downloaded from the page. */
+export const settingsIn = (data: Uint8Array): unknown => readSettings(data.subarray(FILE_SIZE));
+
+/** The same file with these settings of the page, or without any. If a later version of the port has written what is behind the slots, the file stays as it is. */
+export function withSettings(data: Uint8Array, settings: object | undefined): Uint8Array {
+    const extras = readExtras(data.subarray(FILE_SIZE));
+    return extras ? Uint8Array.from([...data.subarray(0, FILE_SIZE), ...writeExtras(extras, settings)]) : data;
+}
 
 /**
  * The saved games in this file, or in words why it isn't one: "has 12 bytes instead of 319591". Every saved game is there twice, as a line in

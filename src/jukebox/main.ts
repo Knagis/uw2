@@ -6,16 +6,16 @@ import type { JukeboxSetup } from "../game/jukebox/worker.ts";
 import type { AudioEvent } from "../game/machine/audio.ts";
 import { EFFECTS, SONGS, type SongId } from "../game/machine/fmdrv/sounds.ts";
 import { InputRing } from "../game/shared/input_ring.ts";
+import { isolate } from "../shell/isolation.ts";
 
 const element = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const button = (id: string): HTMLButtonElement => element(id);
 const slider = (id: string): HTMLInputElement => element(id);
 
-if (!crossOriginIsolated) {
-    // then there is no shared memory, and on other addresses than localhost no audio thread either
-    const message = "This page only works from the port's own server (npm run serve), at an address that begins with http://localhost.";
-    element("status").textContent = message;
-    throw new Error(message);
+const problem = await isolate(); // without it there is no shared memory, and on other addresses than https:// or http://localhost no audio thread either
+if (problem) {
+    element("status").textContent = problem.join(" ");
+    throw new Error(problem.join(" "));
 }
 
 const sound = new Sound();

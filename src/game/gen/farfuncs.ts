@@ -3479,7 +3479,7 @@ export const SIGNATURES: Record<string, { readonly params: readonly string[]; re
     "0000:234C": {"params":["u16","u16","u16","u16","u16","u16","u16"],"result":"void"},
     "0000:23C7": {"params":["u16","u16","u16","u16","u16"],"result":"void"},
     "0000:2431": {"params":["u16","u16","u16","u16","u16","u16","u16"],"result":"void"},
-    "0000:248C": {"params":["u16","s16","u16","u16"],"result":"void"},
+    "0000:248C": {"params":["u16","s16","u16","u16","Uint8Array"],"result":"void"},
     "0000:28F9": {"params":["s16"],"result":"void"},
     "0000:2967": {"params":["s16"],"result":"void"},
     "0000:29F5": {"params":[],"result":"void"},

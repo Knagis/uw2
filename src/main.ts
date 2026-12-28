@@ -3,22 +3,31 @@
 import type { SavedGame } from "./game/main_exe/live_game.ts";
 import { type Picture, WIDTH } from "./game/shared/front_buffer.ts";
 import type { GameEnd } from "./game/shared/messages.ts";
+import { CdMusic, hasCdMusic } from "./audio/cd_music.ts";
+import { CdPlayers } from "./audio/cd_players.ts";
+import { FIRST_TRACK, TRACKS_USED } from "./audio/cd_songs.ts";
 import { arrowsAmong, isArrow, isLetterArrow } from "./game/shared/arrows.ts";
 import { thisBuild } from "./game/shared/build.ts";
-import { readSaveFile, SAVE_FILE } from "./game/shared/save_file.ts";
+import { readSaveFile, SAVE_FILE, withSettings } from "./game/shared/save_file.ts";
 import { LooksHere } from "./game/shared/input_ring.ts";
+import { SILENCE } from "./game/shared/music_now.ts";
 import type { Inspector } from "./inspector/inspector.ts";
 import { HeldArrows, HeldWay, isWay, looksWithShift, lookWord, type WayKeys } from "./shell/arrows.ts";
 import { autoSaves, describeOwnSaves } from "./shell/auto_save.ts";
+import { Awake } from "./shell/awake.ts";
 import { Clouds } from "./shell/clouds.ts";
 import { Cursor } from "./shell/cursor.ts";
 import { loadGameFiles, type LoadedFile, withSaveFile, WrongFiles } from "./shell/files.ts";
 import { Game } from "./shell/game.ts";
 import { GamepadKeys } from "./shell/gamepad.ts";
 import { ControlsScreen } from "./shell/controls_screen.ts";
+import { askToPersist, FORGETS_SAVES, forgetsSaves } from "./shell/home_screen.ts";
+import { isolate } from "./shell/isolation.ts";
 import { describeKept, describePlace, isOurs, type KeptGame } from "./shell/kept_game.ts";
 import { Keyboard, type Pressed } from "./shell/keyboard.ts";
 import { isCommandKey, isDirection, isShortcut } from "./shell/keys.ts";
+import { wayOf } from "./shell/kinds.ts";
+import { keepLayout } from "./shell/layout.ts";
 import { OpenPanels } from "./shell/open_panels.ts";
 import { describeEnd, element, type Message, MessageBox } from "./shell/page.ts";
 import { Panel } from "./shell/panel.ts";
@@ -26,7 +35,7 @@ import { HandOnPicture } from "./shell/pointer.ts";
 import { CanvasPresenter, type Presenter } from "./shell/present.ts";
 import { describeSaves } from "./shell/saves.ts";
 import { newest, ServerSaves } from "./shell/server_saves.ts";
-import { beepsAtStart, loadSettings, saveSettings, settingsAreKept } from "./shell/settings.ts";
+import { beepsAtStart, loadSettings, sameSettings, saveSettings, settingsAreKept, settingsOfFile } from "./shell/settings.ts";
 import { speedNow } from "./shell/speeds.ts";
 import { Downloads, isFirstTab } from "./shell/keeping.ts";
 import { Store } from "./shell/store.ts";
@@ -39,6 +48,7 @@ const ANSWERS: Readonly<Record<string, number>> = { Escape: ESC, ArrowLeft: LEFT
 const canvas = element<HTMLCanvasElement>("screen");
 const presenter: Presenter = new CanvasPresenter(canvas);
 const cursor = new Cursor(canvas, element("pointer"));
+keepLayout(element("stage"), (trimmed) => (presenter.trimmed = trimmed));
 const clouds = new Clouds(element<HTMLCanvasElement>("clouds"));
 /** The colours of the last picture. */
 let palette = new Uint8Array(16 * 3);
@@ -72,6 +82,19 @@ let skipQuestion: SkipQuestion | undefined;
 /** Gamepads can be seen from every window; only the one in use gets them. */
 let focused = true;
 let soundFailed = false;
+/** The welcome screen is there: shows it again after the player has brought saved games along, and then Start leads to the title menu, where Load Game has them. */
+let welcomeAgain: (() => void) | undefined;
+const awake = new Awake(navigator.wakeLock);
+/** The CD soundtrack. */
+const cdPlayers = new CdPlayers("music/", TRACKS_USED);
+const cd = new CdMusic((file) => cdPlayers.newPlayer(file), (why) => {
+    console.error("the CD soundtrack can't be played:", why);
+    cdIsThere = false;
+    panel.showCd("failed");
+    applySound();
+});
+/** The server has it. */
+let cdIsThere = false;
 /** When the browser showed its last picture, and how often it does on average, in milliseconds. */
 let lastPicture = 0;
 let pictureEvery = 1000 / 60;
@@ -90,7 +113,7 @@ const panel = new Panel(settings, {
         saveSettings(settings);
         controls.refresh();
         showPicture();
-        game?.sound.setVolume(settings.music, settings.effects);
+        applySound();
     },
     switchAutoSave,
     changeDelays: (changed) => game?.setDelays(changed),
@@ -130,6 +153,7 @@ if (openBefore.has("timings")) {
     toggleTimings();
 }
 element("full-screen-button").onclick = toggleFullScreen;
+element("full-screen-button").hidden = !document.fullscreenEnabled; // on iPhones only videos can fill the screen
 // After a click beside the game, the keys go to the game again and not to what was clicked, except where one can write
 document.addEventListener("click", (e) => {
     if (e.detail > 0 && !message.isOpen && !(e.target as Element).closest("select, input:not([type]), [type=search]")) { // 0: "clicked" with the keyboard
@@ -152,8 +176,9 @@ addEventListener("beforeunload", (e) => {
     }
 });
 // Browsers allow sound only after a click or a key. If the game was started with the gamepad, the first one comes later.
-for (const type of ["keydown", "pointerup"]) {
+for (const type of ["keydown", "pointerup", "touchend"]) { // Safari counts a tap only from its touchend on
     addEventListener(type, startSound);
+    addEventListener(type, () => awake.touched(performance.now()));
 }
 addEventListener("blur", () => {
     focused = false;
@@ -171,18 +196,16 @@ if (new URLSearchParams(location.search).has("inspect")) {
     toggleInspector();
 }
 /** For the browser's console and for tests: `uw2.game().sound.stats()`. */
-Object.assign(globalThis, { uw2: { game: () => game, windows: () => windows } });
+Object.assign(globalThis, { uw2: { game: () => game, windows: () => windows, cd: () => cd.playing } });
 
 // ------------------------------------------------------------ start and end
 async function load(): Promise<void> {
-    if (!crossOriginIsolated) {
-        message.show({
-            title: "The page can't start here",
-            lines: ["The game needs memory that the page and its Worker share, and the browser allows that only if the server asks for it. Start the port's own server with: npm run dev"],
-        });
+    message.show({ title: "Uncharted Waters 2", lines: ["Loading …"] });
+    const problem = await isolate();
+    if (problem) {
+        message.show({ title: "The page can't start here", lines: problem });
         return;
     }
-    message.show({ title: "Uncharted Waters 2", lines: ["Loading …"] });
     try {
         store = await openStore();
         files = await loadGameFiles(await newestSaveFile(await keptSaveFile()));
@@ -199,7 +222,11 @@ async function load(): Promise<void> {
         return;
     }
     panel.showSaves(saveFile());
+    if (store && !server && forgetsSaves()) {
+        panel.showForgetting(FORGETS_SAVES);
+    }
     applyAutoSave();
+    void findCd();
     await welcome();
 }
 
@@ -310,48 +337,66 @@ async function drawnLogo(): Promise<HTMLElement | undefined> {
 }
 
 /**
- * The welcome screen, every time the page opens: the logo, a switch for each kind of option, and buttons that start the game. It is needed also because browsers allow
- * sound only after a click or a key.
+ * The welcome screen, every time the page opens: the logo, and buttons that start the game with everything that the port offers, as the original was, or as the switches below are, one for each kind
+ * of option. Each of them goes on with the game that the player has left, if there is one. The screen is needed also because browsers allow sound only after a click or a key.
  */
 async function welcome(): Promise<void> {
-    const [content, question, later] = [document.createElement("div"), document.createElement("p"), document.createElement("small")];
-    question.textContent = "How do you want to play?";
+    const [content, later, switches] = [document.createElement("p"), document.createElement("small"), panel.kindSwitches()];
+    content.textContent = "How do you want to play?";
     later.textContent = "You can change all of it later in Settings (F9).";
-    question.append(later);
-    content.append(question, panel.kindSwitches());
-    const lines: string[] = [];
-    const toStart = { text: "Start", click: () => start() };
-    const thirdButton = { text: "Custom", click: () => panel.open() };
+    content.append(later);
     const logo = await drawnLogo();
-    const kept = await keptGame((from) => from.lastGame());
-    if (!element("not-kept").hidden) {
-        lines.push(element("not-kept").textContent);
-    }
-    const howTo = "The arrow keys move, Enter chooses, Esc goes back. Mouse, touch and gamepad work, too.";
-    const shown = (): Message => ({ title: "Uncharted Waters 2", logo, content, lines: [...lines, howTo], thirdButton });
-    if (kept && isOurs(kept)) {
-        lines.push(`${describeKept(kept)} Start opens the title menu; the game you left is lost once another one has begun.`);
-        const before = kept.game.snapshot.from === "battle" ? await keptGame((from) => from.beforeBattle()) : undefined;
-        const goOn = (): void => {
-            if (kept.lost) {
-                startBeforeBattle(kept);
-            } else {
-                start(kept.game);
-                beforeBattle = before && isOurs(before) ? before : undefined;
-            }
-        };
-        message.show({ ...shown(), button: { text: "Continue", click: goOn }, otherButton: toStart });
-    } else {
-        if (kept) {
-            lines.push(`${describeKept(kept)} It can't go on: it belongs to another version of the port. What you saved in the game itself is still there.`);
+    let kept = await keptGame((from) => from.lastGame());
+    const before = kept && isOurs(kept) && kept.game.snapshot.from === "battle" ? await keptGame((from) => from.beforeBattle()) : undefined;
+    let way = wayOf(settings, !settings.begun && !kept);
+    const play = (): void => {
+        settings.begun = true;
+        saveSettings(settings);
+        if (!kept || !isOurs(kept)) {
+            start();
+        } else if (kept.lost) {
+            startBeforeBattle(kept);
+        } else {
+            start(kept.game);
+            beforeBattle = before && isOurs(before) ? before : undefined;
         }
-        message.show({ ...shown(), button: toStart });
-    }
+    };
+    const startWith = (text: string, all: boolean): Message["button"] & object => ({
+        text,
+        click: () => {
+            panel.setKinds(all);
+            play();
+        },
+    });
+    const [modern, original] = [startWith("Start modern", true), startWith("Start original", false)];
+    const show = (custom: boolean): void => message.show({
+        title: "Uncharted Waters 2", logo, content,
+        lines: [
+            ...["not-kept", "forgets"].map((id) => element(id)).filter((note) => !note.hidden).map((note) => note.textContent),
+            ...(kept ? [[describeKept(kept), ...(!isOurs(kept) ? [CANNOT_GO_ON] : kept.lost ? [FOR_ANOTHER] : [GOES_ON, FOR_ANOTHER])].join(" ")] : []),
+        ],
+        ...(way === "original" ? { button: original, otherButton: modern, otherFirst: true } : { button: modern, otherButton: original }),
+        thirdButton: { text: "Custom", click: () => show(!custom) },
+        ...(custom && { more: { content: switches, button: { text: "Start", click: play } } }),
+    });
+    show(way === "custom");
+    welcomeAgain = () => {
+        kept = undefined;
+        if (settings.begun) {
+            way = wayOf(settings, false); // his settings may have come with the file
+        }
+        show(way === "custom");
+    };
 }
+
+/** What the welcome screen says about the game that the player has left. */
+const GOES_ON = "The game goes on there.", FOR_ANOTHER = "For another one, choose Options, End Game.";
+const CANNOT_GO_ON = "It can't go on: it belongs to another version of the port. What you saved in the game itself is still there.";
 
 /** `from`: a kept game to go on with. */
 function start(from?: SavedGame): void {
     game?.stop();
+    cd.follow(SILENCE);
     hanging = asking = false;
     standUntilKey(false);
     beforeBattle = undefined;
@@ -383,9 +428,19 @@ function start(from?: SavedGame): void {
                 offerToGoBack(beforeBattle);
             }
         },
+        over: () => {
+            if (game === started) {
+                store?.forgetGame();
+            }
+        },
         beep: () => {
             if (beepsAtStart(settings)) {
                 started.sound.beep();
+            }
+        },
+        music: (now) => {
+            if (game === started) {
+                cd.follow(now);
             }
         },
         report: (report) => {
@@ -395,14 +450,16 @@ function start(from?: SavedGame): void {
         },
     }, settings.mouse, from);
     game = started;
+    welcomeAgain = undefined;
     started.sendOptions(settings.options); // before any key: one may skip the intro (intro_one_key)
-    started.sound.setVolume(settings.music, settings.effects);
+    applySound();
     startSound();
     inspector?.attach(started);
 }
 
 function whenEnded(which: Game, end: GameEnd): void {
     show(which); // its last picture
+    cd.follow(SILENCE);
     if (end.why === "not ported" && end.canGoBack) {
         message.show({
             ...describeEnd(end),
@@ -435,6 +492,7 @@ function offerToGoBack(before: KeptGame): void {
             text: "Title menu",
             click: () => {
                 asking = false;
+                store?.forgetGame();
                 message.hide();
             },
         },
@@ -451,8 +509,28 @@ function standUntilKey(stands: boolean): void {
     element("hint").hidden = !stands;
 }
 
+/** The music of the CD or of the game, and how loud everything is, as the player has set it. */
+function applySound(): void {
+    cd.setOn(cdIsThere && settings.cd);
+    cd.setVolume(settings.music ** 2); // as Sound.setVolume
+    game?.sound.setVolume(cd.isOn ? 0 : settings.music, settings.effects); // the game plays its music all the same: the CD follows it
+    panel.showMusic(cd.isOn);
+}
+
+async function findCd(): Promise<void> {
+    cdIsThere = await hasCdMusic(`music/${FIRST_TRACK}`);
+    if (cdIsThere) {
+        panel.showCd("yes");
+        applySound();
+    }
+}
+
 /** Once there is sound, this does nothing. If it doesn't work, the game goes on without it. */
 function startSound(): void {
+    if (cd.isOn) {
+        cdPlayers.touched();
+        cd.wake();
+    }
     const current = game;
     if (!current || soundFailed) {
         return;
@@ -485,8 +563,8 @@ function whatStays(isNew: boolean): string[] {
         return [
             `Your saved games in ${SAVE_FILE} stay, the automatic ones in slots 9 and 10 too.`,
             isNew
-                ? "The game that the page keeps for Continue, and for going back to before a lost battle, belongs to the old version: the new one can't go on with it."
-                : "If there is a new version, it can't go on with the game that the page keeps for Continue and for going back to before a lost battle.",
+                ? "The game that you are playing belongs to the old version, and so does the one from before a lost battle: the new version can't go on with them."
+                : "If there is a new version, it can't go on with the game that you are playing, nor with the one from before a lost battle.",
         ];
     }
     return downloads.wouldLose(false, saveFile())
@@ -498,6 +576,7 @@ function whatStays(isNew: boolean): string[] {
 function fail(error: unknown): void {
     game?.stop();
     game = undefined;
+    cd.follow(SILENCE);
     const { message: text, stack = "" } = error instanceof Error ? error : new Error(String(error));
     message.show({
         ...describeEnd({ why: "error", message: text, stack, session: undefined }),
@@ -512,6 +591,9 @@ function saveFile(): Uint8Array | undefined {
 
 function useSaves(data: Uint8Array): void {
     files = withSaveFile(files, data);
+    if (store && !server) {
+        askToPersist();
+    }
     store?.keepSaveFile(data);
     server?.send(data);
     panel.showSaves(data);
@@ -579,21 +661,26 @@ function importSaves(fileName: string, data: Uint8Array): void {
         }));
         return;
     }
-    const losesSaves = now && readSaveFile(now).length > 0, own = describeOwnSaves(data);
-    const switchesOff = own !== undefined && settings.options.includes("auto_save");
+    const losesSaves = now && readSaveFile(now).length > 0, own = describeOwnSaves(data), brought = settingsOfFile(data);
+    const switchesOff = own !== undefined && settings.options.includes("auto_save") && brought?.autoSave === undefined; // else he has chosen it for this file
     ask((close) => ({
         title: "Play with these saved games?",
         lines: [
             `${fileName}: ${describeSaves(data)}.`,
             ...(losesSaves ? [`What is there now will be gone: ${describeSaves(now)}. Download it first if you want to keep it.`] : []),
+            ...(brought && !sameSettings(brought, settings) ? ["The settings and controls that are in the file replace yours."] : []),
             ...(switchesOff ? [`"Save automatically" is switched off then, because it would overwrite your own saved games in slots 9 and 10 (${own}). You can switch it on again in the settings.`] : []),
-            ...(game ? ["The game starts again. To go on with a saved game, choose Load Game."] : []),
+            game ? "The game starts again. To go on with a saved game, choose Load Game." : "To go on with a saved game, choose Load Game after the start.",
         ],
         button: {
             text: "Yes",
             click: () => {
-                useSaves(data);
-                downloads.has(data); // his own file
+                const plain = withSettings(data, undefined);
+                useSaves(plain);
+                downloads.has(plain); // his own file
+                if (brought) {
+                    panel.takeOver(brought);
+                }
                 if (switchesOff) {
                     settings.autoSave = undefined; // it was for the other file
                 }
@@ -602,6 +689,7 @@ function importSaves(fileName: string, data: Uint8Array): void {
                     start();
                 } else {
                     close();
+                    welcomeAgain?.();
                 }
             },
         },
@@ -729,6 +817,7 @@ function everyFrame(now: number): void {
     const keys = gamepad.poll(focused ? navigator.getGamepads() : [], now, game?.input.isTypingName === true);
     if (keys.length > 0 || gamepad.startPressed) {
         controls.gamepadUsed();
+        awake.touched(now);
     }
     if (gamepad.startPressed && !message.isOpen) {
         controls.toggle();
@@ -763,6 +852,8 @@ function everyFrame(now: number): void {
         }
         checkLife(game, now);
     }
+    cd.frame(now);
+    awake.frame(now, game !== undefined && !document.hidden);
     panel.showDelays(game?.delays);
     clouds.frame(now, game?.input, () => presenter.place(), { palette, windows }, settings);
     hand.frame(now, game?.screen.fingerHolds ?? 0, game?.screen.pointer.hotSpot ?? 0);
@@ -781,10 +872,11 @@ function show(from: Game): void {
     }
 }
 
-/** While nobody can see the page, the game stands still. While it sails, it runs at the Speed at sea. */
+/** While nobody can see the page, the game stands still. While it sails, it runs at the Sailing speed. */
 function setSpeed(): void {
     const stands = document.hidden || asking || waitsForKey || inspector?.paused === true || controls.isOpen;
     const speed = speedNow(settings, { stands, fastForward: keyboard.fastForward || gamepad.fastForward, sailing: game?.input.isSailing === true });
+    cd.setSpeed(game ? speed : 0);
     if (game && game.input.speed !== speed) {
         game.input.setSpeed(speed);
     }

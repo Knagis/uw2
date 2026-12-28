@@ -11,6 +11,8 @@ import { u16, u8 } from "../../x86/int.ts";
 export const OUR_TEXTS = {
     /** Option `figurehead_question`, said in the Shipyard: the figurehead that the ship has, and the one that the player has chosen. */
     figurehead_again: "This ship already has the %s. Buy the %s all the same?",
+    /** Option `gift_ship_place`, said in Harbor > Moor > Commission: the port where the ship is, e.g. one from the hero's ruler. */
+    moor_no_place: "There is no place left in your fleet. The ship that waits for you at the Shipyard of %s takes the last one.",
     /** Option `charted_share`, said by a cartographer: how much of the world the hero has charted, in percent. */
     charted: "You have now charted %d%% of the world.",
     /** Option `date_dmy`: a date in the journal, with day, month and year; as wide as the original's " 5/17/1522 ". */

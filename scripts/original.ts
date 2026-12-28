@@ -44,7 +44,8 @@ async function download(address: string): Promise<Uint8Array> {
     return new Uint8Array(await answer.arrayBuffer());
 }
 
-async function contentsOf(source: string): Promise<ZipEntry[]> {
+/** The files in a folder or a zip file, or in one that a server has. */
+export async function contentsOf(source: string): Promise<ZipEntry[]> {
     const isAddress = /^https?:\/\//.test(source);
     if (!isAddress && !existsSync(source)) {
         throw new Error(`${source} doesn't exist`);

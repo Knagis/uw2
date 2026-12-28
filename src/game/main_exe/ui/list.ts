@@ -28,8 +28,9 @@ import { menu_read_entry } from "../core/messages.ts";
 import { opt } from "../options.ts";
 import { input_get_key_or_click, pointer_position } from "./input.ts";
 import { set_hit_rect } from "./menu.ts";
-import { type Area, contains, Digit, follow_hover, forget_hover, forget_pointer, hide_cursor, menu_move_cursor, pixels_to_columns, poll, show_cursor, ui_hitbox_under_pointer, ui_picker_draw_cursor } from "./picker.ts";
+import { type Area, contains, Digit, follow_hover, forget_hover, forget_pointer, hide_cursor, item_at, menu_move_cursor, pixels_to_columns, poll, show_cursor, ui_hitbox_under_pointer, ui_picker_draw_cursor } from "./picker.ts";
 import { type OwnMeaning, own_keys } from "./shortcuts.ts";
+import { type Glide, glide_after, Hand } from "./list_pull.ts";
 import { menu_memory, type Recalled } from "./menu_memory.ts";
 import { with_wheel_meaning } from "./wheel.ts";
 import { is_on_window, ui_save_background, ui_window_close } from "./window.ts";
@@ -399,17 +400,64 @@ export function ui_list_press_check(key: u16): u8 {
     return what === Key.enter || what === Key.esc ? what : 0;
 }
 
+/** The mouse button is held on the rows: the cursor follows the pointer until it's released. `look` is called each time before that. */
+function follow_pointer(look: () => void): void {
+    do {
+        look();
+        g.menu_prev_cursor = g.menu_cursor;
+        ui_hitbox_under_pointer();
+        if (g.menu_cursor !== g.menu_prev_cursor) {
+            menu_move_cursor();
+        }
+    } while (mouse_any_button());
+    forget_hover();
+}
+
+/** Option `list_drag`: is this a click on a row of a list that is longer than its window? */
+const holds_long_list = (key: u8): boolean =>
+    opt.list_drag && g.mouse_pressed !== 0 && key === Key.enter && g.list_first_max > 0 && item_at(g.menu_count, ...pointer_position()) !== undefined;
+
+/** Option `list_drag`: the mouse holds a row. As soon as it pulls, the list goes with it, so that the row stays under the pointer. Returns when the button is released. */
+function pull_row(): Hand {
+    const list = current();
+    const top = s16(list.y + ROWS_TOP);
+    /** Rows from the first one in the window to this place, also above and below the window. */
+    const row_at = (y: s16): s16 => s16(s16(y - top) >> 4);
+    const [, pressed_y] = pointer_position();
+    const held = s16(list.first_row + row_at(pressed_y));
+    const hand = new Hand(pressed_y);
+    follow_pointer(() => {
+        const [, y] = pointer_position();
+        hand.moves_to(y);
+        if (hand.pulls) {
+            scroll_to(s16(held - row_at(y)));
+        }
+    });
+    return hand;
+}
+
+/** Option `list_drag`: the list goes on after a quick pull. False: not any more, because it has become slow, is at its end, or something else has scrolled it. */
+function glides_on(glide: Glide): boolean {
+    if (glide.row !== current().first_row) {
+        return false;
+    }
+    scroll_to(glide.goes_to());
+    return glide.goes_on && glide.row === current().first_row;
+}
+
 /**
  * Waits for a key or a click in the list. While a mouse button is held, the cursor follows the pointer. Each look takes a random number, as in
- * all menus.
+ * all menus. Option `list_drag`: a list that is longer than its window goes with the pointer, and then the click chooses nothing; nor does one that only stops a list that goes on by itself.
  * @addr 0FC4:5758
  */
 export function ui_list_get_key(): u8 {
+    let glide: Glide | undefined;
     forget_pointer();
     for (;;) {
         let key = poll();
         if (key === 0) {
             follow_hover();
+            glide = glide && glides_on(glide) ? glide : undefined;
         }
         if (g.mouse_pressed === 0) {
             if (key !== 0) {
@@ -417,16 +465,17 @@ export function ui_list_get_key(): u8 {
             }
             continue;
         }
+        if (holds_long_list(key)) {
+            const stops = glide !== undefined, hand = pull_row();
+            glide = glide_after(hand, current().first_row);
+            if (!hand.pulls && !stops && g.pointer_on_button !== 0) {
+                return key;
+            }
+            continue;
+        }
         key = ui_list_press_check(ui_list_drag(key));
         if (g.mouse_pressed !== 0 && key === Key.enter) {
-            do {
-                g.menu_prev_cursor = g.menu_cursor;
-                ui_hitbox_under_pointer();
-                if (g.menu_cursor !== g.menu_prev_cursor) {
-                    menu_move_cursor();
-                }
-            } while (mouse_any_button());
-            forget_hover();
+            follow_pointer(() => {});
         }
         if (key !== 0 && (g.mouse_pressed === 0 || g.pointer_on_button !== 0 || key !== Key.enter)) {
             return key;
@@ -496,7 +545,7 @@ export function ui_list_select_loop(): s16 {
  * take the window away afterwards. Returns the number of the entry, or NOTHING_CHOSEN. In most cases choose_from_list is easier.
  *
  * With `count` = 0 the window is empty, but a cursor is there, where the last menu had its first item, and Enter returns 0: the caller has to
- * check that there is something to choose from. Option `mouse_wheel`: the wheel scrolls it. Option `menus_remember`: the list is scrolled as it was when the player chose the last time, with
+ * check that there is something to choose from. Options `mouse_wheel` and `list_drag`: the wheel scrolls it, and so does the pointer that pulls it. Option `menus_remember`: the list is scrolled as it was when the player chose the last time, with
  * the cursor there (menu_memory.ts).
  * @addr 0FC4:5904
  */
@@ -562,14 +611,19 @@ function recall_list(list: ListWindow, total: s16): Recalled {
     return recalled;
 }
 
-/** Option `mouse_wheel`: a notch scrolls the list by a row, if it can; the cursor stays in its place in the window. */
-function scroll_a_row(down: boolean): OwnMeaning {
+/** For options: scrolls the list so that this row is the first one in the window, as far as it can; the cursor stays in its place in the window. */
+function scroll_to(row: s16): void {
     const list = current();
-    const to = Math.min(Math.max(s16(list.first_row + (down ? 1 : -1)), 0), g.list_first_max) as s16;
+    const to = Math.min(Math.max(row, 0), g.list_first_max) as s16;
     if (to !== list.first_row) {
         list.first_row = g.list_scroll_to = to;
         redraw();
     }
+}
+
+/** Option `mouse_wheel`: a notch scrolls the list by a row. */
+function scroll_a_row(down: boolean): OwnMeaning {
+    scroll_to(s16(current().first_row + (down ? 1 : -1)));
     return { key: 0 };
 }
 

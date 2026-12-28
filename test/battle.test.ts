@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { g } from "../src/game/gen/globals.ts";
-import type { PersonId } from "../src/game/gen/ids.ts";
-import { FLEET_SHIPS, ID_NONE, INVENTORY_SIZE, MATES_MOST, NATION_NONE, SHIP_TEMPLATE_FIRST } from "../src/game/gen/limits.ts";
+import type { PersonId, ShipSlotId } from "../src/game/gen/ids.ts";
+import { FLEET_SHIPS, ID_NONE, INVENTORY_SIZE, MATES_MOST, NATION_NONE, PORT_DOCK_FLAG, SHIP_TEMPLATE_FIRST } from "../src/game/gen/limits.ts";
 import type { BattleSide } from "../src/game/gen/types.ts";
+import { dos } from "../src/game/machine/dos.ts";
 import { setGameListener } from "../src/game/machine/game_events.ts";
 import { host } from "../src/game/machine/host.ts";
 import { ds } from "../src/game/machine/mem.ts";
@@ -14,9 +15,10 @@ import { battle_end_sequence, battle_show_ending, battle_talk_opponent } from ".
 import { battle_diplomatic_class, battle_friendship_update, Privateer } from "../src/game/main_exe/battle/friendship.ts";
 import { sailor_add_battle_exp, sailor_dismiss } from "../src/game/main_exe/battle/officers.ts";
 import { battle_capture_ships } from "../src/game/main_exe/battle/spoils.ts";
-import { Outcome, Role } from "../src/game/main_exe/battle/units.ts";
+import { Outcome, Role, UnitOrder } from "../src/game/main_exe/battle/units.ts";
 import { Post } from "../src/game/main_exe/core/crew.ts";
 import { snr_open_files } from "../src/game/main_exe/core/files.ts";
+import { game_set_hero_record_ptrs } from "../src/game/main_exe/core/hero.ts";
 import { newgame_init } from "../src/game/main_exe/core/newgame.ts";
 import { fame_ptr, fleet_ptr, nation_ptr, person_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
 import { opt, type OptionId, setOption } from "../src/game/main_exe/options.ts";
@@ -161,6 +163,35 @@ test("option captured_count: how many ships are left", () => {
     assert.deepEqual(counts(capture()), ["3", "2", "1"]);
 });
 
+test("option escaped_not_captured: a ship that has left the battle can't be taken", () => {
+    const captured = (): string | undefined => /captured\s+(\d+)\s+enemy/.exec(watch(() => battle_capture_ships(enemy), ...TAKES_ONE, ...ENOUGH, ...LEAVES_THE_GOODS).text)?.[1];
+    enemy.flagship.next.orders |= UnitOrder.left;
+    const again = ds.readCopy(0, 0xC000);
+    assert.equal(captured(), "3");
+    ds.write(0, again);
+    setOption("escaped_not_captured", true);
+    assert.equal(captured(), "2");
+});
+
+test("option gift_ship_place: a captured ship can't take the place of the ship that waits in a Shipyard, nor one behind the tenth", () => {
+    const DOCK: ShipSlotId = 10, WAITING = 0x20, ELSEWHERE = 20 | PORT_DOCK_FLAG;
+    for (let slot = 2; slot < FLEET_SHIPS - 1; slot++) {
+        Object.assign(ship_slot_ptr(slot), { status: slot < 8 ? SHIP : 0, ship: slot }); // eight ships and one free place
+        Object.assign(supply_ptr(slot), { captain: slot < 8 ? CAPTAIN : ID_NONE });
+    }
+    Object.assign(ship_slot_ptr(9), { status: WAITING, ship: 9 });
+    supply_ptr(9).captain = ELSEWHERE;
+    Object.assign(ship_slot_ptr(DOCK), { status: SHIP, ship: 10 });
+    supply_ptr(DOCK).captain = ELSEWHERE;
+    const again = ds.readCopy(0, 0xC000);
+    watch(() => battle_capture_ships(enemy), ...TAKES_ONE, ...TAKES_ONE, ...LEAVES_THE_GOODS);
+    assert.deepEqual([8, 9, DOCK].map((slot: ShipSlotId) => supply_ptr(slot).captain), [FREE[0], ELSEWHERE, FREE[1]], "the ship in the dock is gone");
+    ds.write(0, again);
+    setOption("gift_ship_place", true);
+    watch(() => battle_capture_ships(enemy), ...TAKES_ONE, ...LEAVES_THE_GOODS);
+    assert.deepEqual([8, 9, DOCK].map((slot: ShipSlotId) => supply_ptr(slot).captain), [FREE[0], ELSEWHERE, ELSEWHERE]);
+});
+
 test("captured ships join the fleet as before when bigger ships must be earned", () => {
     setOption("earned_ships", true);
     assert.notEqual(refusal(NAO), undefined, "no Shipyard would sell him one");
@@ -199,4 +230,52 @@ test("option permit_as_marque: a pirate has no letter of marque", () => {
     assert.equal(battle_diplomatic_class(), Privateer.enemy);
     setOption("permit_as_marque", true);
     assert.equal(battle_diplomatic_class(), Privateer.no_letter);
+});
+
+test("option catalina_ending_pirates: the last part of Catalina's story ends only after a pirate has lost his fleet", () => {
+    const CATALINA = 1, PIRATE = 61, HAS_MET_PIRATE = 0x04;
+    const ships = Array.from({ length: 2 }, (_, i) => ({ status: SHIP, ship: i, sailors: 50, durability: 30, max_durability: 30 }));
+    g.hero_id = CATALINA;
+    game_set_hero_record_ptrs();
+    snr_open_files();
+    ships.forEach((ship, slot) => {
+        Object.assign(ship_slot_ptr(slot), ship);
+        supply_ptr(slot).captain = [CATALINA, CAPTAIN][slot]!;
+    });
+    take_part(0, g.hero_fleet, CATALINA, 2, Role.hero);
+    [g.snr_hero.section, g.snr_hero.subsection] = [7, 7];
+    for (let i = 0; i < 4; i++) {
+        g.set_snr_hero_flags(i, i === 0 ? HAS_MET_PIRATE : 0);
+    }
+    const again = ds.readCopy(0, 0xC000), files = dos.save();
+    /** Her enemy has this fleet, and loses it if `is_beaten`. Is that the end of her story? */
+    const ends = (id: number, is_beaten: boolean): boolean => {
+        ds.write(0, again);
+        dos.restore(files); // one is left open when her story ends
+        const fleet = fleet_ptr(id);
+        for (let i = 0; i < 3; i++) {
+            Object.assign(fleet.ships(i), { status: SHIP, ship: SHIP_TEMPLATE_FIRST + NAO, sailors: is_beaten ? 0 : 60, durability: 30, max_durability: 30 });
+        }
+        const side = take_part(1, fleet, fleet.admiral, 3, Role.enemy);
+        g.battle_outcome = Outcome.nightfall;
+        g.set_snr_hero_vars(60, side.commander);
+        g.set_snr_shared_vars(60, side.commander);
+        const the_end = new Error("Martinez has said his last words");
+        host.attach(new Player(Array<number>(80).fill(ENTER)));
+        setTextShown(({ text }) => {
+            if (text.includes("my fleet, my dream")) {
+                throw the_end;
+            }
+        });
+        try {
+            battle_end_sequence(100, side.commander);
+            return false;
+        } catch (error) {
+            assert.equal(error, the_end);
+            return true;
+        }
+    };
+    assert.deepEqual([ends(ENGLISH, true), ends(PIRATE, true), ends(ENGLISH, false)], [true, true, false]);
+    setOption("catalina_ending_pirates", true);
+    assert.deepEqual([ends(ENGLISH, true), ends(PIRATE, true), ends(PIRATE, false)], [false, true, false]);
 });

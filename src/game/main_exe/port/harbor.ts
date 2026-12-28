@@ -1,7 +1,7 @@
 // The Harbor: setting sail, and everything before and around it (port.md section 6). Supplies are in harbor_supply.ts, the dock in moor.ts.
 import { G, g } from "../../gen/globals.ts";
 import type { PersonId, ShipSlotId } from "../../gen/ids.ts";
-import { FLEETS_PER_NATION, ID_NONE, MATES_MOST, NATION_NONE, PORT_SUPPLY_FIRST, PORTS } from "../../gen/limits.ts";
+import { ID_NONE, MATES_MOST, NATION_NONE, PORT_SUPPLY_FIRST, PORTS } from "../../gen/limits.ts";
 import { gfx_fill_rect } from "../../kl/gfx/fill.ts";
 import { gfx_sea_view_wipe } from "../../kl/gfx/tile.ts";
 import { mouse_get_motion } from "../../kl/input/mouse.ts";
@@ -31,7 +31,7 @@ import { text_print_message_red } from "../ui/red_value.ts";
 import { dialog_vendor_say, ui_person_say, vendor_says } from "../ui/talk.ts";
 import { ui_window_close, ui_window_no_save } from "../ui/window.ts";
 import { building_draw_screen, is_greeted, port_building_menu, with_menu } from "./building.ts";
-import { CONTROLLER, own_nation, port_is_capital } from "./controller.ts";
+import { commanders_nation, CONTROLLER, own_nation, port_is_capital } from "./controller.ts";
 import { fair_split } from "./crew_split.ts";
 import { job, Mission } from "./job.ts";
 import { fleet_count_active_ships, helm_in_red, lookouts_in_red, ship_cargo_used } from "./ships.ts";
@@ -175,15 +175,14 @@ const STANDING_AT = [Building.market, Building.pub, Building.shipyard, Building.
 
 /**
  * In the port of a nation that blockades the hero's, guards stand at the Harbor (town_spawn_actors). In one of three visits between 18:00 and 6:20
- * they have gone home afterwards, and the usual people are in their places.
+ * they have gone home afterwards, and the usual people are in their places. After Defect it goes by the hero's old nation; option `defector_helpers`.
  */
 function send_guards_home(): void {
     const nation = port_ptr(g.cur_port).flags & CONTROLLER;
     if ((g.time_tick > 18 && g.time_tick < 54) || rand_n(3) !== 0 || nation >= NATION_NONE) {
         return;
     }
-    const own_nation = udiv16(person_ptr(g.hero_id).fleet, FLEETS_PER_NATION);
-    if ((nation_ptr(nation).diplomacy(own_nation) & BLOCKADE) === 0) {
+    if ((nation_ptr(nation).diplomacy(commanders_nation(g.hero_id)) & BLOCKADE) === 0) {
         return;
     }
     for (let i: u8 = 0; i < STANDING_AT.length; i++) {

@@ -25,7 +25,7 @@ import { Typist } from "./typist.ts";
 import { Player } from "./live-player.ts";
 import { Enough, gameAtSea, liveGame, STREET, toSea, toStreet } from "./live-walk.ts";
 
-const OPTIONS: readonly OptionId[] = ["menu_keys", "menus_remember", "mouse_wheel", "number_pad_steps", "more_shortcuts", "hold_less_more", "map_scroll", "hover_selects"];
+const OPTIONS: readonly OptionId[] = ["menu_keys", "menus_remember", "mouse_wheel", "number_pad_steps", "more_shortcuts", "hold_less_more", "map_scroll", "hover_selects", "list_drag"];
 afterEach(() => {
     OPTIONS.forEach((id) => setOption(id, false));
     setFocusChanged(undefined);
@@ -165,6 +165,42 @@ test("the wheel scrolls a list by a row; nowhere else is it taken", () => {
     const original = play(acts, [], { begin: items });
     assert.deepEqual(original.seen.slice(4, 11), Array<string>(7).fill("Marque (S)"), "the original");
     assert.equal(original.log.filter(({ input }) => "wheel" in input).length, 0);
+});
+
+// ------------------------------------------------------------ dragging a long list
+/** The middle of this row of the list of items, counted from the first one in the window. */
+const row = (n: number): [number, number] => [500, Math.round(152 + 16 * n)];
+/** Presses the button on row `from` and moves to `to`, a row every `ms` milliseconds, or in that time if they are less than a row apart; holds still for `rests` and releases it. */
+const pull = (from: number, to: number, ms: number, rests: number) => (player: Player, at: number): void => {
+    const steps = Math.max(Math.ceil(Math.abs(to - from)), 1);
+    player.plan({ at: at - 50, mouse: row(from) }, { at, mouse: [...row(from), 1] });
+    for (let i = 1; i <= steps; i++) {
+        player.plan({ at: at + i * ms, mouse: row(from + (to - from) * i / steps) });
+    }
+    player.plan({ at: at + steps * ms + rests, mouse: [...row(to), 0] });
+};
+const SLOWLY = [40, 120] as const, QUICKLY = [15, 0] as const;
+/** The first row in the window, and what the cursor is on. */
+const rows = (on: string): string => `${g.list_windows(g.list_type).first_row}: ${on}`;
+const pulled = (acts: readonly Act[], ...options: OptionId[]): string[] => cursorsWith([...ITEMS, ...acts], options, { begin: items, look: rows }).slice(ITEMS.length);
+
+test("a long list goes with the mouse that pulls it, and nothing is chosen; a click chooses", () => {
+    const acts = [pull(6, 1, ...SLOWLY), nothing, pull(2, 4, ...SLOWLY), pull(5, 25, 15, 60), nothing, pull(9, -20, 10, 60), nothing, pull(3, 3.4, ...SLOWLY)];
+    const seen = ["5: Tax Permit (S)", "5: Tax Permit (S)", "3: Tax Permit (O)", "0: Tax Permit (I)", "0: Tax Permit (I)", "10: Tax Permit (H)", "10: Tax Permit (H)", "10: "];
+    assert.deepEqual(pulled(acts, "list_drag"), seen, "the row stays under the pointer, up to the ends of the list; the last one is chosen");
+    assert.deepEqual(pulled([pull(6, 1, ...SLOWLY), nothing]), ["0: ", "0: "], "the original chooses the row where the button is released");
+    const short = cursorsWith([...ITEMS, pull(0, 2, ...SLOWLY)], ["list_drag"], { begin: () => [0, 1, 2].forEach((i) => g.set_inventory(i, 30 + i)), look: rows });
+    assert.deepEqual(short.slice(ITEMS.length), ["0: "], "a list that fits into its window is as in the original");
+});
+
+test("after a quick pull a long list goes on for a while, slower and slower, until a click or a key stops it", () => {
+    const quick = pull(5, 4, 25, 0), click = pull(2, 2, 50, 0);
+    const after = (...acts: Act[]): string[] => pulled([quick, ...acts], "list_drag", "mouse_wheel");
+    assert.deepEqual(after(nothing, nothing, click), ["7: Rat Poison", "9: Lime Juice", "9: Lime Juice", "9: "], "when it stands, a click chooses");
+    assert.deepEqual(after(click, nothing, click), ["7: Rat Poison", "7: Tax Permit (I)", "7: Tax Permit (I)", "7: "], "this click only stops it");
+    assert.deepEqual(after(DOWN, nothing), ["7: Rat Poison", "7: Balm", "7: Balm"]);
+    assert.deepEqual(after(turn(-1), nothing), ["7: Rat Poison", "6: Tax Permit (H)", "6: Tax Permit (H)"]);
+    assert.deepEqual(after(pull(2, 3, 50, 100), nothing), ["7: Rat Poison", "6: Tax Permit (I)", "6: Tax Permit (I)"], "it can be pulled at once");
 });
 
 test("the wheel turns the pages of the journal", () => {

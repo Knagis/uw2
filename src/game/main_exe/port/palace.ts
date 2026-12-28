@@ -23,7 +23,7 @@ import { PERMIT_FREE_FROM } from "../../shared/rules.ts";
 import { opt } from "../options.ts";
 import { snr_create_pending_ship } from "../story/effects.ts";
 import { STORY_OVER } from "../story/script.ts";
-import { snr_dispatch_protagonist, snr_dispatch_shared } from "../story/stories.ts";
+import { is_own_story_on, snr_dispatch_protagonist, snr_dispatch_shared } from "../story/stories.ts";
 import { ui_wait_key_caret } from "../ui/caret.ts";
 import { ui_yes_no } from "../ui/menu.ts";
 import { name_entry, Named, ui_name_entry_prompt } from "../ui/name_entry.ts";
@@ -39,7 +39,7 @@ import { has_gold, receive_gold, take_gold } from "./gold.ts";
 import { BEFORE_THE_RULER, FIRST_MISSION, job, Mission } from "./job.ts";
 import { vendor_asks } from "./questions.ts";
 import { ruler_has_told_all } from "./royal_talks.ts";
-import { fleet_count_active_ships, is_being_built, ship_list_free_slots } from "./ships.ts";
+import { fleet_count_active_ships, free_fleet_places, ship_being_built_here, ship_list_free_slots } from "./ships.ts";
 import { ui_refresh_panels } from "./side_panels.ts";
 import { Building } from "./town.ts";
 
@@ -266,20 +266,9 @@ export function palace_cmd_gold_aid(): void {
     vendor_says(FOR_THE_GLORY);
 }
 
-/** The ship that is being built for the hero in this port. Undefined: none. */
-function ship_being_built_here(): ShipSlotId | undefined {
-    const here = u8(g.cur_port | PORT_DOCK_FLAG);
-    for (let slot = 0; slot < SUPPLIES.count; slot++) {
-        if (supply_ptr(slot).captain === here && is_being_built(ship_slot_ptr(slot))) {
-            return slot;
-        }
-    }
-    return undefined;
-}
-
 /**
  * Ship: one of the ships that the ruler has for the hero, who can name it. It counts as one that the Shipyard of this port has just finished, so there must
- * be room in the fleet, a mate for it, and nothing else being built here.
+ * be room in the fleet, a mate for it, and nothing else being built here. A ship that still waits for him elsewhere isn't counted in the fleet: option `gift_ship_place`.
  * @addr 1E5F:CAD2
  */
 export function palace_cmd_ship_aid(): void {
@@ -289,7 +278,7 @@ export function palace_cmd_ship_aid(): void {
         return;
     }
     ship_list_free_slots(); // places in docks come first in this list, if there are any
-    if (g.list_result(0) < SLOT_DOCK_FIRST || fleet_count_active_ships() >= SLOT_DOCK_FIRST) {
+    if (g.list_result(0) < SLOT_DOCK_FIRST || (opt.gift_ship_place ? free_fleet_places() === 0 : fleet_count_active_ships() >= SLOT_DOCK_FIRST)) {
         vendor_says(531);
         return;
     }
@@ -381,10 +370,18 @@ export function palace_arrest(nation: NationId): void {
 /** What a nation thinks of the hero: up to this much he may be seized. */
 export const ENEMY = 80;
 
-/** Without a title the hero only gets in if his own ruler is looking for him. Pirates get in. */
+/** The two parts of Ali's story that only go on at the Sultan's in Istanbul: until then the Harbor there sends him back (in the second one only the Sultan's own subject). */
+const SULTAN_WAITS = { hero: 5, port: 2, parts: [[1, 1], [4, 0]] } as const;
+
+function is_story_at_ruler(): boolean {
+    const { section, subsection } = g.snr_hero;
+    return g.hero_id === SULTAN_WAITS.hero && g.cur_port === SULTAN_WAITS.port && is_own_story_on() && SULTAN_WAITS.parts.some(([s, sub]) => s === section && sub === subsection);
+}
+
+/** Without a title the hero only gets in if his own ruler is looking for him. Pirates get in. Option `story_opens_palace`: and Ali, while the Sultan waits for him in his story. */
 function is_admitted(): boolean {
     return fame_ptr(g.hero_id).title !== 0 || own_nation() === NATION_NONE
-        || (serves_this_ruler() && (job.mission & (Mission.invited | Mission.offered)) !== 0);
+        || (serves_this_ruler() && (job.mission & (Mission.invited | Mission.offered)) !== 0) || (opt.story_opens_palace && is_story_at_ruler());
 }
 
 /** The hero can't change sides while he is on a mission, or should go and get one. */

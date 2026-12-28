@@ -1,13 +1,14 @@
 // Whom a port belongs to: the nation that 75 % of it support (port.md section 8). Gold that the hero invests moves the support to his own nation.
 import { g } from "../../gen/globals.ts";
-import type { NationId } from "../../gen/ids.ts";
+import type { NationId, PersonId } from "../../gen/ids.ts";
 import { NATION_NONE } from "../../gen/limits.ts";
 import { uint_min } from "../../kl/math.ts";
 import { gameEvent } from "../../machine/game_events.ts";
 import { SUPPORT_COSTS } from "../../shared/rules.ts";
 import { mul16, u16, u8, udiv16, urem16 } from "../../x86/int.ts";
-import { fame_ptr, nation_ptr, port_ptr } from "../core/tables.ts";
+import { fame_ptr, nation_ptr, person_ptr, port_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
+import { nation_of } from "../world/fleets.ts";
 import { port_notes } from "./port_notes.ts";
 
 const NATION = 0x0F; // person_t.nation_flags
@@ -23,6 +24,12 @@ export const NATIONS_WITH_PORTS: readonly NationId[] = [0, 1, 2, 3, 4, 5];
 
 /** The hero's nation. */
 export const own_nation = (): NationId => g.hero.nation_flags & NATION;
+
+/**
+ * The nation of this commander's fleet, by its number. For the hero that is the one for which he has begun, also after Defect; option `defector_helpers`: the one that he serves now.
+ */
+export const commanders_nation = (commander: PersonId): NationId =>
+    (opt.defector_helpers && commander === g.hero_id ? own_nation() : nation_of(person_ptr(commander).fleet));
 
 /** The nation that the current port belongs to, or NATION_NONE. */
 export const port_nation = (): NationId => port_ptr(g.cur_port).flags & CONTROLLER;

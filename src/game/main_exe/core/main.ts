@@ -14,6 +14,7 @@ import { gameEvent } from "../../machine/game_events.ts";
 import { onStateImage } from "../../machine/state_image.ts";
 import { withBuffer } from "../../machine/stack.ts";
 import { type u16, u8 } from "../../x86/int.ts";
+import { opt } from "../options.ts";
 import { town_enter } from "../port/walk.ts";
 import { sea_enter } from "../sea/enter.ts";
 import { sea_draw_day, sea_draw_year, sea_panel_draw_month } from "../sea/date_panel.ts";
@@ -63,7 +64,10 @@ export function input_init_mouse(): void {
 export function game_load_initial_state(boot: u16): void {
     gameEvent?.({ kind: "titleMenu" });
     pal_fade_to_target();
-    snd_play_music(TITLE_MUSIC);
+    const plays_later = boot === 0 && opt.title_music_again;
+    if (!plays_later) {
+        snd_play_music(TITLE_MUSIC);
+    }
     if (boot === 0) {
         withBuffer(0x100, (dict) => {
             const fd = file_open_or_exit(G.str_data1_lzw);
@@ -72,6 +76,9 @@ export function game_load_initial_state(boot: u16): void {
             file_close(fd);
         });
         onStateImage("newgame");
+        if (plays_later) {
+            snd_play_music(TITLE_MUSIC); // as a new game has it switched on
+        }
     } else {
         ui_set_default_bar_colors();
     }

@@ -10,6 +10,7 @@ import { withBuffer } from "../../machine/stack.ts";
 import { idiv16, imul16, irem16, s16, u16, u8, udiv16, urem16 } from "../../x86/int.ts";
 import { fleet_ptr, person_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
+import { commanders_nation } from "../port/controller.ts";
 import { wanted_day } from "../port/hunts.ts";
 import { fleet_auto_battle } from "./fleet_battle.ts";
 import { destination, fleet_of, FleetFlag, FleetKind, forget_route, kind_of, Order, nation_of, position, RouteFlag, set_place } from "./fleets.ts";
@@ -57,13 +58,13 @@ function may_give_up(fleet: Fleet): void {
     }
 }
 
-/** Somebody is hunting a fleet of the guard's own nation: the guard hunts him. If there are several, the last one. */
+/** Somebody is hunting a fleet of the guard's own nation: the guard hunts him. If there are several, the last one. After Defect the hero is still one of his old nation; option `defector_helpers`. */
 function defends_nation(fleet: Fleet): void {
     const is_lazy = (person_ptr(fleet.admiral).traits & LAZY) !== 0;
     for (let id = 0; id < FLEETS.count; id++) {
         const other = fleet_ptr(id);
         const hunts = other.flags & FleetFlag.active && other.p !== fleet.p && other.mission >= Order.hunt && other.mission <= Order.hunt_for_good;
-        if (hunts && nation_of(person_ptr(other.target).fleet) === nation_of(g.fleet_skip) && rand_n(is_lazy ? 2 : 1) === 0) {
+        if (hunts && commanders_nation(other.target) === nation_of(g.fleet_skip) && rand_n(is_lazy ? 2 : 1) === 0) {
             npc_assign_fleet_objective(kind_of(g.fleet_skip) < FleetKind.voyaging ? Order.hunt : Order.hunt_2, id, fleet);
         }
     }

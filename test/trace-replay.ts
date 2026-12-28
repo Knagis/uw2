@@ -187,7 +187,10 @@ export class TraceReplay {
 
     #sprite(op: MaskedSprite): void {
         this.#each(op, (x, y, old) => {
-            const word = (n: number): number => bitAt(op.source, y * 16 + (x >> 4) * 8 + n * 2 + ((x >> 3) & 1), x);
+            const word = (n: number): number => {
+                const at = y * 16 + (x >> 4) * 8 + n * 2 + ((x >> 3) & 1);
+                return op.ours ? (op.ours[at]! >> (7 - (x & 7))) & 1 : bitAt(op.source, at, x);
+            };
             return (word(0) ? old : 0) | word(1) | (word(2) << 1) | (word(3) << 2);
         });
     }

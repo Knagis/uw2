@@ -1,4 +1,4 @@
-// The endings' music: END.EXE's own song bank through the sound driver, or CD track 2 if the player had KOEI's CD in the drive. The port has no CD drive,
+// The endings' music: END.EXE's own song bank through the sound driver, or CD track 12 if the player had KOEI's CD in the drive. The port has no CD drive,
 // as the test emulator has none, so its music is always the driver's (decomp repo, docs/re/open_end.md section 2).
 import { eg } from "../gen/end_globals.ts";
 import { not_ported } from "../machine/exit.ts";
@@ -9,7 +9,7 @@ const LAST_SONG = 0x17;
 /** How fast snd_play_music_end fades out what plays before. */
 const FADE = 0x14;
 
-/** The music of a CD comes later, if ever: the port has no CD drive, so g_cd_audio_end is never set. */
+/** The port has no CD drive, so g_cd_audio_end is never set. Its own CD soundtrack is played by the page (audio/cd_music.ts), and the game doesn't know about it. */
 function cd_music(): never {
     not_ported("0000:3319", "music from a CD");
 }
@@ -81,7 +81,7 @@ export function cd_init_end(): s16 {
 }
 
 /**
- * Plays the music from a CD if KOEI's is in the drive (3 to 12 tracks, tracks 2 and 3 where they are on it). There is none: g_cd_audio_end = 0, returns 0.
+ * Plays the music from a CD if KOEI's is in the drive (3 to 12 tracks, tracks 2 and 3 as long as on it). There is none: g_cd_audio_end = 0, returns 0.
  * @addr END:0000:3340
  */
 export function cd_audio_init_end(): u16 {

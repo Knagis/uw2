@@ -34,7 +34,7 @@ export function optionsOf({ snapshot, inputs }: SavedGame): Set<OptionId> {
 /** "On Dec 16, 2026, 2:05 PM you left Joao Franco in Lisbon, May 17, 1522." Or: at sea. Or that he has lost a battle. */
 export function describeKept({ time, place, lost }: KeptGame): string {
     const left = new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-    return lost ? `On ${left} you lost a battle as ${place.hero}. Continue goes back to before it: ${describePlace(place)}.` : `On ${left} you left ${place.hero} ${describePlace(place)}.`;
+    return lost ? `On ${left} you lost a battle as ${place.hero}. Start goes back to before it: ${describePlace(place)}.` : `On ${left} you left ${place.hero} ${describePlace(place)}.`;
 }
 
 /** "in Lisbon, May 17, 1522" */

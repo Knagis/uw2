@@ -52,6 +52,8 @@ export interface SeaFleet {
     readonly heading: u8;
     /** How its picture faces. North-east and south-east are like east, north-west and south-west like west. */
     readonly pose: typeof POSES[number];
+    /** Option `ship_directions`: how its picture faces then, like `heading` from 0 to 7. */
+    readonly direction?: number;
     /** 0 or 1: which of the two pictures of this pose. */
     readonly step: number;
 }
@@ -76,12 +78,14 @@ export interface ShownFleet {
     readonly x: s16;
     readonly y: s16;
     readonly picture: number;
+    /** Option `ship_directions`: where the ship points, 0 to 7. If that is diagonal, it is drawn with another picture. */
+    readonly direction?: number;
 }
 
-function describe({ id, x, y, picture }: ShownFleet): SeaFleet {
+function describe({ id, x, y, picture, direction }: ShownFleet): SeaFleet {
     return {
         id, column: g.view_x + x, row: g.view_y + y, is_hero: picture < 16, has_sails: (picture & 8) !== 0, heading: fleet_ptr(id).heading,
-        pose: POSES[(picture >> 1) & 3]!, step: picture & 1,
+        pose: POSES[(picture >> 1) & 3]!, step: picture & 1, ...(direction !== undefined && { direction }),
     };
 }
 

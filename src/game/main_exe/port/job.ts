@@ -67,6 +67,10 @@ export const job = {
     set mission(v: u8) {
         g.set_snr_shared_flags(MISSION_FLAGS, v);
     },
+    /** Collect Debt: the Bank hasn't said yet who the debtor is. Until then `target` and `debt` are left from an earlier job. */
+    get is_debtor_unknown(): boolean {
+        return g.snr_shared.section === Job.debt && g.snr_shared.subsection === 0;
+    },
     /** How much gold the debtor owes, in units of 50,000. */
     get debt(): s16 {
         return s16(g.snr_shared_vars(Var.amount));

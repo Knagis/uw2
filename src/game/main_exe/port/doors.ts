@@ -14,6 +14,7 @@ import { ldiv, lmul } from "../../x86/longmath.ts";
 import { first_mate_says } from "../core/crew.ts";
 import { text_print_message } from "../core/messages.ts";
 import { fame_ptr, person_ptr, port_ptr } from "../core/tables.ts";
+import { opt } from "../options.ts";
 import { STORY_HERE } from "../story/script.ts";
 import { snr_match_protagonist_route, snr_match_shared_route, snr_run_protagonist, snr_run_shared } from "../story/stories.ts";
 import { ui_wait_key_caret } from "../ui/caret.ts";
@@ -22,7 +23,7 @@ import { dialog_vendor_say, ui_person_say } from "../ui/talk.ts";
 import { ui_window_close, ui_window_open } from "../ui/window.ts";
 import { building_context, building_draw_screen } from "./building.ts";
 import { CONTROLLER } from "./controller.ts";
-import { Job } from "./job.ts";
+import { Job, job } from "./job.ts";
 import { is_waited_for, tell_of_own_job } from "./job_talks.ts";
 import { job_terms } from "./job_terms.ts";
 import { port_play_music } from "./music.ts";
@@ -104,9 +105,14 @@ export function town_entry_refused(nation: NationId, fame: Fame): void {
     gameEvent?.({ kind: "chasedAtDoor", port: g.cur_port, nation, escaped, gold: lost });
 }
 
-/** The shared story and the hero's own may have something to tell here. False: that was all, and the hero leaves again. A job or a mission of the port's own (job_talks.ts, royal_errands.ts) takes the place of the shared one. */
-function tell_stories(building: u8): boolean {
-    let goes_in = true;
+/** Is the hero on a job or a mission, and does somebody behind this door want to hear about it? */
+function is_job_heard_here(building: u8): boolean {
+    const terms = job_terms.now, has_script = snr_match_shared_route(g.cur_port, building) !== 0;
+    return terms ? is_waited_for(terms, building) : is_errand_waited_for(building) || (has_script && job.chapter !== 0);
+}
+
+/** The shared story: jobs and missions. A job or a mission of the port's own (job_talks.ts, royal_errands.ts) takes its place. False: the hero leaves again. */
+function tell_shared_story(building: u8): boolean {
     const terms = job_terms.now, has_script = snr_match_shared_route(g.cur_port, building) !== 0;
     if (terms) {
         if (is_waited_for(terms, building)) {
@@ -115,13 +121,38 @@ function tell_stories(building: u8): boolean {
     } else if (is_errand_waited_for(building)) {
         guild_helps_with_errand();
     } else if (has_script && !(building === Building.market && royal.mission?.kind === Job.royal_trade)) { // for the ruler's goods the script closes the Market of the capital; not for those of `royal_missions`
-        goes_in = snr_run_shared() !== 0;
+        return snr_run_shared() !== 0;
     }
-    // if the shared one has told something important, his own has to wait
-    if (g.snr_shared_vars(STORY_HERE) === 0 && snr_match_protagonist_route(g.cur_port, building) !== 0) {
-        goes_in = snr_run_protagonist() !== 0 && goes_in;
+    return true;
+}
+
+/** The hero's own story. False: he leaves again. */
+const tell_own_story = (building: u8): boolean => snr_match_protagonist_route(g.cur_port, building) === 0 || snr_run_protagonist() !== 0;
+
+/** Where the hero's own story stands: its part, and its flags. */
+function own_story_place(): string {
+    const { section, subsection } = g.snr_hero;
+    return [section, subsection, ...[0, 1, 2, 3].map((i: u16) => g.snr_hero_flags(i))].join();
+}
+
+/**
+ * The shared story and the hero's own may have something to tell here. False: that was all, and the hero leaves again. If the shared one has told something important, his own has to wait. Option
+ * `own_story_first`: his own goes first, and if it has gone on, the job has to wait. If it only says what it always says here, the job is told, too: else it could never end in this building.
+ */
+function tell_stories(building: u8): boolean {
+    let own_lets_in: boolean | undefined;
+    if (opt.own_story_first && is_job_heard_here(building)) {
+        const before = own_story_place();
+        own_lets_in = tell_own_story(building);
+        if (own_story_place() !== before) {
+            return own_lets_in;
+        }
     }
-    return goes_in;
+    const goes_in = tell_shared_story(building);
+    if (g.snr_shared_vars(STORY_HERE) !== 0) {
+        return goes_in;
+    }
+    return (own_lets_in ?? tell_own_story(building)) && goes_in;
 }
 
 /** Buildings that let everybody in, even an enemy of the nation. */

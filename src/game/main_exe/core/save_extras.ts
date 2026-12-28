@@ -3,6 +3,7 @@ import { SAVE_HEADER_SIZE, SAVE_SLOT_SIZE, SAVE_SLOTS } from "../../gen/limits.t
 import { dos } from "../../machine/dos.ts";
 import { checksum, type Extras, readExtras, type SlotExtras, writeExtras } from "../../shared/save_extras.ts";
 import type { u16, u8 } from "../../x86/int.ts";
+import { merchants_given_up_in_file } from "../battle/given_up.ts";
 import { job_terms_in_file } from "../port/job_terms.ts";
 import { market_purse_in_file } from "../port/market_month.ts";
 import { ports_won_in_file, shipyard_gold_in_file } from "../port/port_notes.ts";
@@ -19,6 +20,7 @@ export interface KeptWithSave {
 /** By the option's name; `guild_job` is the one job that he has with the option `guild_jobs`, `guild_recent` are his last ones. */
 const KEPT: Readonly<Record<string, KeptWithSave>> = {
     market_purse: market_purse_in_file, guild_job: job_terms_in_file, guild_recent: recent_jobs_in_file, dearer_ports: ports_won_in_file, earned_ships: shipyard_gold_in_file, royal_missions: royal_in_file,
+    merchant_gives_up_fame: merchants_given_up_in_file,
 };
 
 const END_OF_SLOTS = SAVE_HEADER_SIZE + SAVE_SLOTS * SAVE_SLOT_SIZE;

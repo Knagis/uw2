@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Uncharted Waters 2</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+<!-- On the home screen of a phone: an app of its own, without the browser's bars -->
+<link rel="manifest" href="./icons/app.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Uncharted Waters 2">
 <style>
     html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 15px/1.45 system-ui, sans-serif; }
     body { display: flex; overflow: hidden; }
@@ -16,6 +22,8 @@
     /* VGA mode 12h: 640 x 480 square pixels on a 4:3 screen, as large as there is room for, without smoothing. */
     canvas { width: min(100cqw, 100cqh * 4 / 3); aspect-ratio: 4 / 3; image-rendering: pixelated; }
     .smooth #screen { image-rendering: auto; }
+    /* In small windows without its black rows, a twelfth of it above and below (src/shell/layout.ts) */
+    .trimmed #screen { position: absolute; left: var(--left); top: calc(var(--top) - var(--width) / 16); width: var(--width); clip-path: inset(calc(100% / 12) 0); }
     /* Clicks and fingers go to the game (src/shell/pointer.ts): the browser neither scrolls nor selects there. */
     #screen { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     /* The clouds over the view at sea (src/shell/clouds.ts), which places them there. */
@@ -33,6 +41,9 @@
     #links:hover, #links:focus-within { opacity: 1; }
     #links a { display: inline-block; font-size: 12px; padding: .2em .7em; color: #eee; background: #234; border: 1px solid #568; border-radius: 4px; text-decoration: none; }
     #links a:hover { background: #345; }
+    .trimmed #tools, .trimmed #links { opacity: .7; }
+    .beside #tools { display: grid; gap: .3em; }
+    .beside #links { top: auto; bottom: 0; left: auto; right: 0; }
 
     #hint { position: absolute; top: 2.5%; left: 50%; transform: translateX(-50%); margin: 0; padding: .2em .9em; color: #eee; background: #0a1622ee; border: 1px solid #568; border-radius: 4px; }
 
@@ -43,10 +54,22 @@
     #message button { margin: 0 .3em; }
     #message.choice button:focus, #message input:focus { outline: 2px solid #cde; outline-offset: 2px; } /* which of them Enter presses */
     /* The welcome screen: the logo gives way in low windows, so that the buttons can be seen */
+    #message-more-button { margin-top: .6em !important; min-width: 9em; }
+    #message.choice button { margin-top: .4em; }
+    @container (max-width: 639px) { #message { padding: .7em 1em 1em; } }
+    @container (max-height: 479px) {
+        #message { padding: .5em 1.2em .8em; }
+        #message p { margin: .4em 0; }
+        #message .kinds label { margin: .25em 0; }
+    }
+    @container (max-height: 479px) and (min-width: 560px) { #message .kinds { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.5em; } }
+    @media (pointer: coarse) { #message button { padding: .6em 1.1em; } }
     #message canvas { display: block; width: auto; height: clamp(5em, 33cqh - 4em, 18em); aspect-ratio: auto; margin: 0 auto; image-rendering: auto; }
     #message:has(canvas) { padding-top: .7em; }
-    #message:has(canvas) p { margin: .7em 0; }
+    @container (min-height: 480px) { #message:has(canvas) p { margin: .7em 0; } }
     #message h1:has(canvas) { margin: 0; }
+    @container (max-height: 700px) { #message:has(#message-more:not(:empty)) canvas { height: 3.5em; } } /* the switches need the room */
+    @container (max-height: 479px) { #message:has(#message-more:not(:empty)) :is(canvas, #message-content) { display: none; } }
     #message p > small { display: block; color: #9ab; }
     #message .kinds { width: fit-content; margin: 0 auto; text-align: left; }
 
@@ -58,7 +81,7 @@
     #panel summary:hover { color: #fff; }
     #panel p { margin: .4em 0; font-size: .85em; color: #9ab; }
     .options label { display: grid; grid-template-columns: 1.8em 1fr; margin: .7em 0; align-items: start; }
-    .options small { display: block; margin: .2em 0 0; font-size: .85em; color: #9ab; }
+    .options small { display: block; white-space: pre-line; margin: .2em 0 0; font-size: .85em; color: #9ab; }
     .options em { color: #9ab; }
     .options .slider { grid-template-columns: 7.5em 1fr; }
     .slider small { grid-column: 1 / -1; }
@@ -165,6 +188,8 @@
         <button id="message-button" type="button"></button>
         <button id="message-other-button" type="button" hidden></button>
         <button id="message-third-button" type="button" hidden></button>
+        <div id="message-more"></div>
+        <button id="message-more-button" type="button" hidden></button>
         <pre id="message-details"></pre>
     </div>
     <div id="controls" role="dialog" aria-labelledby="controls-title" hidden>
@@ -196,7 +221,9 @@
 <div id="settings">
     <h2>How you play</h2>
     <div id="kinds"></div>
-    <p>All off: the game of 1995, mistakes included. Single switches are below, those for the controls under <button id="controls-link" class="link" type="button">Controls</button>.</p>
+    <p>When all of these are disabled, the game behaves exactly like in 1995, every mistake included.</p>
+    <p>You can also enable individual switches below.</p>
+    <p>To change the control settings, open <button id="controls-link" class="link" type="button">Controls</button>.</p>
     <h2>Speed</h2>
     <div id="speeds" class="speeds" role="radiogroup" aria-label="Speed">
         <span>Speed</span>
@@ -204,30 +231,37 @@
         <label><input type="radio" name="speed" value="2"> 2&times;</label>
         <label><input type="radio" name="speed" value="4"> 4&times;</label>
     </div>
-    <div id="sea-speeds" class="speeds" role="radiogroup" aria-label="Speed at sea">
-        <span>Speed at sea</span>
+    <div id="sea-speeds" class="speeds" role="radiogroup" aria-label="Sailing speed">
+        <span>Sailing speed</span>
         <label><input type="radio" name="sea-speed" value="1" checked> 1&times;</label>
         <label><input type="radio" name="sea-speed" value="2"> 2&times;</label>
         <label><input type="radio" name="sea-speed" value="4"> 4&times;</label>
     </div>
-    <p>Speed at sea is for sailing only. Hold Tab to fast-forward. Above 2&times; there is no music.</p>
+    <p>You can also hold Tab in the game to speed up.</p>
+    <p id="music-speeds-up">The music speeds up too, so it is muted at 4&times;.</p>
     <div class="options">
         <label><input id="graphics-delay" type="checkbox" checked disabled> <span>Graphics Delay
-            <small>Switch it off to walk twice as fast in ports and open windows at once.</small></span></label>
+            <small>The game's built-in switch. Turn it off to walk faster in towns.</small></span></label>
         <label class="slider"><span>Sail Delay</span> <input id="sail-delay" type="range" min="0" max="10" value="5" disabled>
-            <small>The further left, the faster you sail.</small></label>
+            <small>Also the game's built-in option - the further left, the faster you sail.</small></label>
     </div>
-    <p>These two are settings from the game's Options, kept with each saved game.<span id="delays-when"> You can change them while you play.</span></p>
+    <p>Graphics and Sail Delay are stored in your saved game.</p>
     <h2>Volume</h2>
     <div id="volume">
         <label>Music <input id="music" type="range" min="0" max="100"></label>
         <label>Effects <input id="effects" type="range" min="0" max="100"></label>
-        <p id="no-sound" hidden>There is no sound in this browser. Its console (F12) says why.</p>
     </div>
+    <div id="cd" class="speeds" role="radiogroup" aria-label="Soundtrack" hidden>
+        <span>Soundtrack</span>
+        <label><input type="radio" name="cd" value="cd" checked> CD</label>
+        <label><input type="radio" name="cd" value="fm"> Original</label>
+    </div>
+    <p id="no-cd" hidden>The CD soundtrack could not be played, so you hear the original music.</p>
+    <p id="no-sound" hidden>The game could not initialize the sound. Open the browser console (F12) - it might have an explanation.</p>
     <h2>Picture</h2>
     <div class="options">
         <label><input id="smooth" type="checkbox"> <span>Smooth the picture
-            <small>Blurs the edges of the pixels a little.</small></span></label>
+            <small>Slightly less pixelated look, might fix some artefacts on certain screen sizes.</small></span></label>
         <label><input id="clouds-on" type="checkbox"> <span>Clouds
             <small>They drift over the map at sea and show where the wind blows.</small></span></label>
         <label><input id="pointer-in-picture" type="checkbox"> <span>Pointer as in the original
@@ -235,17 +269,19 @@
     </div>
     <div id="picture" class="options"></div>
     <h2>Saved games</h2>
-    <p>The browser keeps them in a file like the DOS game's, so you can take them there and back.</p>
+    <p>The saved games are fully compatible with the original DOS game. A file that you download also has your settings and controls, and uploading it brings them back.</p>
+    <p id="only-here">The game is saved only locally in the browser - make sure to download the file as a backup.</p>
+    <p id="forgets" hidden></p>
     <p id="saves"></p>
     <p id="on-server" hidden></p>
     <button id="save-download" type="button">Download the file</button>
-    <button id="save-upload" type="button">Use another file&nbsp;…</button>
+    <button id="save-upload" type="button">Upload local file…</button>
     <input id="save-file" type="file" accept=".dat,.DAT" aria-label="A file KOUKAI2.DAT" hidden>
     <p id="not-kept" hidden></p>
     <div id="saving" class="options"></div>
     <div id="balance-part">
         <h2>Balance</h2>
-        <p>These change the rules: bigger goals, and more of the game worth using.</p>
+        <p>These options are changes to the gameplay. Their main purpose is to let you embrace more of what the game has to offer.</p>
         <div id="balance" class="options"></div>
     </div>
     <h2>Conveniences</h2>

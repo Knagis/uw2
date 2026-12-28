@@ -19,7 +19,7 @@ import { text_print_message } from "../core/messages.ts";
 import { opt } from "../options.ts";
 import { ui_wait_key_caret } from "../ui/caret.ts";
 import { ui_wait_key_no_caret } from "../ui/input.ts";
-import { set_hit_rect, ui_yes_no } from "../ui/menu.ts";
+import { set_forgotten_window, set_hit_rect, ui_yes_no } from "../ui/menu.ts";
 import { starting_with, ui_number_pad } from "../ui/number_pad.ts";
 import { CANCELLED, Grid, ui_grid_picker } from "../ui/picker.ts";
 import { gfx_draw_sailor_portrait, kao_draw_random } from "../ui/portraits.ts";
@@ -42,6 +42,7 @@ const PLACES = [
     { x_col: 43, y: 140, dice_y: 192 },
     { x_col: 14, y: 268, dice_y: 336 },
 ] as const;
+const HERO_PANEL = { x_col: 2, y: 256, w_cols: 58, h: 144 } as const;
 
 // ------------------------------------------------------------ the table
 /** Empties the panel of the first opponent. @addr 2DFF:173A */
@@ -115,7 +116,7 @@ export function gamble_dice_draw_windows(): void {
     kao_draw_random(4, 16, any_face());
     ui_draw_frame(40, 128, 38, 128, 2);
     kao_draw_random(68, 144, any_face());
-    ui_draw_frame(2, 256, 58, 144, 2);
+    ui_draw_frame(HERO_PANEL.x_col, HERO_PANEL.y, HERO_PANEL.w_cols, HERO_PANEL.h, 2);
     gfx_draw_sailor_portrait(4, 288, g.hero);
     text_puts(G.str_dice_colors);
 }
@@ -205,6 +206,7 @@ function choose_dice(dice: Hand, states: s16[], x_col: s16, y: s16): boolean {
     for (let i = 0; i < DICE; i++) {
         set_hit_rect(i, s16(112 + 40 * i), 336, 24, 24);
     }
+    set_forgotten_window(DICE, 8 * HERO_PANEL.x_col, HERO_PANEL.y, 8 * HERO_PANEL.w_cols, HERO_PANEL.h);
     let die: u8;
     do {
         const names = dice.map((value, i) => `${value + 1}${states[i] === State.free ? "" : ", held"}`);

@@ -130,8 +130,8 @@ const BEST_LEVEL = 24;
 
 /**
  * The hero fights with his items in use. His opponent has no items; what he fights with follows from his levels: from Saber to Blue Crescent, from Chain Mail to Plate Mail.
- * The ratings of all armours that the hero wears are added. The game lets him put on only one, but one that he gives to a waitress while he wears it is still worn when he buys it again. Option
- * `duel_armour_sum`: only the best one counts.
+ * The ratings of all armours that the hero wears are added. The game lets him put on only one, and he can't sell it or give it away then. But in Joao's story Poseidon's Staff comes in place of the last of
+ * 20 items (SNR1, section 3, part 12), and an armour that he wore there is still worn when he buys it again. Option `duel_armour_sum`: only the best one counts.
  * @addr 0FC4:268C
  */
 export function duel_setup_equipment(): void {

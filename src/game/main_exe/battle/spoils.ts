@@ -21,7 +21,7 @@ import { opt } from "../options.ts";
 import { CargoRows, Kind, ship_redistribute_leftover_2, with_cargo_rows } from "../port/cargo_dialog.ts";
 import { fleet_draw_crew_list } from "../port/crew_table.ts";
 import { CardOf, ship_card_draw } from "../port/ship_card.ts";
-import { fleet_count_active_ships, is_free } from "../port/ships.ts";
+import { fleet_count_active_ships, free_fleet_places, is_free } from "../port/ships.ts";
 import { free_ship_record } from "../port/shipyard_buy.ts";
 import { Panel, snr_panel_open, snr_panels_close_all } from "../story/panels.ts";
 import { ui_wait_key_caret } from "../ui/caret.ts";
@@ -32,7 +32,7 @@ import { ui_save_background, ui_window_close } from "../ui/window.ts";
 import { is_merchant } from "../world/fleets.ts";
 import { battle_fade_in_hook_shimmer, note_window } from "./box.ts";
 import { battle_hex_in_view, col_of, row_of } from "./hexes.ts";
-import { ATTACKER, DEFENDER, is_friend, is_heros, ships_of } from "./units.ts";
+import { ATTACKER, DEFENDER, is_friend, is_heros, ships_of, UnitOrder } from "./units.ts";
 
 /** MESSAGE.DAT */
 const Say = {
@@ -227,9 +227,12 @@ function find_cargo({ fleet, commander }: BattleSide, seen: readonly BattleUnit[
 }
 
 // ------------------------------------------------------------ both
-/** The player takes ships of these, as many as the hero has places and free mates for, or until he has enough. */
+/**
+ * The player takes ships of these, as many as the hero has places and free mates for, or until he has enough. A ship that waits for him in a Shipyard isn't counted in the fleet, so the last one that he takes
+ * can come behind the tenth place, over a ship in a dock: option `gift_ship_place`.
+ */
 function take_ships(ships: readonly ShipSlot[]): void {
-    const free_places = u16(FLEET_SHIPS - fleet_count_active_ships());
+    const free_places = opt.gift_ship_place ? free_fleet_places() : u16(FLEET_SHIPS - fleet_count_active_ships());
     let can_take = u8(uint_min(free_places, uint_min(fleet_list_free_mates(), u16(ships.length))));
     let left = ships;
     while (can_take !== 0) {
@@ -254,11 +257,13 @@ function take_ships(ships: readonly ShipSlot[]): void {
 
 /**
  * The hero takes ships of the beaten fleet (not of its helper), as many as he has places and free mates for, then he can load what is left of their supplies and goods. Only ships
- * count that the player sees on the map now; also those without a crew, but not those that have sunk. @addr 0FC4:0298
+ * count that the player sees on the map now; also those without a crew, but not those that have sunk. A ship that has left the battle counts, too, if the place where it left is in view: option
+ * `escaped_not_captured`. @addr 0FC4:0298
  */
 export function battle_capture_ships(beaten: BattleSide): void {
     const afloat = [...ships_of(beaten)].filter((unit) => unit.slot.durability !== 0);
-    const seen = afloat.filter(({ pos }) => battle_hex_in_view(col_of(pos), row_of(pos)) !== 0);
+    const is_here = ({ orders }: BattleUnit): boolean => !opt.escaped_not_captured || (orders & UnitOrder.left) === 0;
+    const seen = afloat.filter((unit) => is_here(unit) && battle_hex_in_view(col_of(unit.pos), row_of(unit.pos)) !== 0);
     if (seen.length === 0) {
         return;
     }

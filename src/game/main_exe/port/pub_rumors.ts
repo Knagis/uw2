@@ -143,6 +143,9 @@ export function tavern_treat_informant(): s16 {
     if (seeks_treasure && [u8(subject - ITEM_TREASURE_COUNT), u8(subject)].some((item) => find_in_inventory(item) !== -1)) {
         return 0;
     }
+    if (opt.debtor_named_first && job.is_debtor_unknown) {
+        return 0;
+    }
     const person = person_ptr(u8(target)), is_known_here = irem16(g.cur_port, 3) === irem16(target, 3) || is_talk_of(person);
     if (!(seeks_treasure || kind === Job.debt) || !is_known_here || is_debt_paid()) {
         return 0;

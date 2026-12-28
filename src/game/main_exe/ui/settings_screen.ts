@@ -13,7 +13,7 @@ import { plainText } from "../../machine/text_trace.ts";
 import { idiv16, s16, u16, u8 } from "../../x86/int.ts";
 import { storm_howls, Weather, weather_now } from "../sea/sea_state.ts";
 import { gfx_draw_short_bar_frame, gfx_fill_short_bar } from "./bars.ts";
-import { set_hit_rect } from "./menu.ts";
+import { set_forgotten_window, set_hit_rect } from "./menu.ts";
 import { type Bar, CANCELLED, Grid, ui_grid_picker, with_bars } from "./picker.ts";
 import { ui_open_window, ui_window_close } from "./window.ts";
 
@@ -24,6 +24,7 @@ const NO_MUSIC = 0xFF; // g.music_track
 const WORDS = 2, BARS = 3;
 const ROW_H = 32;
 const row_y = (row: number): s16 => s16(ROW_H * row + 48);
+const WINDOW = { x_col: 24, y: 32, w_cols: 32, h: 192 } as const;
 /** Columns of the pieces of a bar. */
 const LESS_X = 39, BAR_X = 41, MORE_X = 50;
 const LESS_PICTURE = 0x390, MORE_PICTURE = 0x410; // in g_frame_gfx
@@ -127,12 +128,13 @@ const settings_bars = (): Bar[] => [() => g.mouse_sensitivity, () => g.scroll_ra
 /** Shows the settings and changes them, until Esc. Option `click_on_bars`: a click on a bar presses less or more until it is there. @addr 1E5F:3073 */
 export function options_settings_screen(): void {
     const labels = [G.str_graphics_delay, G.str_bgm, G.str_mouse_delay, G.str_scroll_range, G.str_sail_delay];
-    ui_open_window(24, 32, 32, 192, 1);
+    ui_open_window(WINDOW.x_col, WINDOW.y, WINDOW.w_cols, WINDOW.h, 1);
     labels.forEach((label, row) => {
         text_set_pos(26, row_y(row));
         text_printf(G.fmt_setting, label);
     });
     cmd_options_draw_buttons();
+    set_forgotten_window(g.menu_count, 8 * WINDOW.x_col, WINDOW.y, 8 * WINDOW.w_cols, WINDOW.h);
     with_bars(settings_bars, () => {
         for (;;) {
             cmd_options_draw_values();

@@ -14,6 +14,7 @@ import { NO_WAY, ports_by_way, ways_by_sea, ways_to_ports } from "../world/sea_d
 import { FOUND, MISSING, SIGHTED, SOLD } from "./collector.ts";
 import { type Dice, level_of_way, level_with_something } from "./job_offers.ts";
 import { job } from "./job.ts";
+import { does_exist, LOOKING_FOR_WORK_FIRST } from "./job_people.ts";
 import { earn_fame } from "./job_steps.ts";
 import { ARCTIC } from "./royal_discovery.ts";
 import { mission_dice, mission_level } from "./royal_missions.ts";
@@ -73,7 +74,7 @@ export function treasure_brings_fame(): void {
 
 // ------------------------------------------------------------ the towns on the way to it
 /** In the last three ports of the table nobody knows anything about treasures, as in the original (port_id_above_96). */
-const LAST_PORT: PortId = 96, INFORMANTS_FIRST: PersonId = 79;
+const LAST_PORT: PortId = 96;
 const MOST_DETOUR = s16(mul16(TREASURE_DETOUR, CELLS_A_DAY));
 
 /** How far a port is from here, and how much farther the way to the treasure is by way of it. */
@@ -110,7 +111,7 @@ export function guild_on_the_way(): PortId | undefined {
 
 /** Who has the map: somebody in a port that isn't much out of the way either, nor farther away than that Guild was. If there is nobody, whoever is least out of the way. Undefined: nobody is in another port. */
 export function informant_on_the_way(): PersonId | undefined {
-    const people = Array.from({ length: PERSONS.count - INFORMANTS_FIRST }, (_, i): PersonId => u8(INFORMANTS_FIRST + i));
+    const people = Array.from({ length: PERSONS.count - LOOKING_FOR_WORK_FIRST }, (_, i): PersonId => u8(LOOKING_FOR_WORK_FIRST + i)).filter(does_exist);
     const all = stops([...new Set(people.map((id) => person_ptr(id).port))]), farthest = u16(mission_level() - 1);
     const near = all.filter((stop) => on_the_way(stop) && level_of_way(stop.way) <= farthest), ports = (near.length > 0 ? near : all.slice(0, 1)).map(({ port }) => port);
     const some = people.filter((id) => ports.includes(person_ptr(id).port));

@@ -83,6 +83,12 @@ export class Store {
         }
     }
 
+    /** The game has ended: there is none to go on with until the next one begins. */
+    public forgetGame(): void {
+        this.#latest = undefined;
+        this.#write(LAST_GAME, undefined, "default");
+    }
+
     /** The page may be closed now. */
     public writeGame(): void {
         if (this.#latest) {
@@ -97,7 +103,7 @@ export class Store {
     }
 
     /** `durability` "strict": it is really on the disk before the browser says so. */
-    #write(name: string, value: KeptGame | Uint8Array, durability: IDBTransactionDurability): void {
+    #write(name: string, value: KeptGame | Uint8Array | undefined, durability: IDBTransactionDurability): void {
         try {
             const transaction = this.#database.transaction(TABLE, "readwrite", { durability });
             transaction.onabort = () => this.#onProblem(transaction.error);

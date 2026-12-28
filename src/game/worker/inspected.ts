@@ -60,6 +60,9 @@ function sourceOf(op: DrawOp): Source | undefined {
     if (op.kind === "pictureDecode") {
         return op.picture && { asset: op.picture, from: 0, modified: false };
     }
+    if ("ours" in op && op.ours) {
+        return undefined; // the pixels aren't those at `source`
+    }
     const address: Address | undefined = "source" in op ? op.source : undefined;
     return address && (assets.find(address.seg, address.off, sourceSize(op)) ?? assets.find(address.seg, address.off));
 }

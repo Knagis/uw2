@@ -131,7 +131,7 @@ export const EG = {
 } as const;
 
 class EndGlobals {
-    /** 1 = music from CD-DA track 2 (cd_audio_init_end); a byte here, a word in OPEN (DS:0042) */
+    /** 1 = music from KOEI's CD, track 12 (cd_audio_init_end); a byte here, a word in OPEN (DS:0042) */
     public get cd_audio_end(): u8 { return ds.rd8(0x0042); }
     public set cd_audio_end(v: u8) { ds.wr8(0x0042, v); }
     /** 1 = story ending (book pages, ENDGRP 7); cleared for the Duke ending (code high byte != 0) (DS:0044) */

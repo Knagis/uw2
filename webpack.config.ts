@@ -19,8 +19,8 @@ const config: Configuration = {
     // Workers and the audio thread each get all their code in one file: the audio thread can't load a second one.
     optimization: { splitChunks: false },
     devtool: "source-map",
-    // dist/ is wiped on every build, except dist/game/ (the game files scripts/build.ts copies there)
-    output: { clean: { keep: /^game[\\/]/ } },
+    // dist/ is wiped on every build, except what scripts/build.ts copies there: the game's files and the CD soundtrack
+    output: { clean: { keep: /^(game|music)[\\/]/ } },
 };
 
 export default config;

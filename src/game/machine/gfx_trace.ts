@@ -148,6 +148,8 @@ export interface XorRect extends Area {
 export interface MaskedSprite extends Area {
     readonly kind: "maskedSprite";
     readonly source: Address;
+    /** Not the sprite at `source` but this one in its place, in the same form: made by an option (`ship_directions`), so it isn't in the game's memory. */
+    readonly ours?: Uint8Array;
 }
 
 /** A packed picture is unpacked to the screen. It consists of groups of 4 pixels, so w is a multiple of 4. */

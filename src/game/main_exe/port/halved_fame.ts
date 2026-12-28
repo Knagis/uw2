@@ -11,6 +11,7 @@ import { opt } from "../options.ts";
 import { is_own_story_on } from "../story/stories.ts";
 import { ui_yes_no } from "../ui/menu.ts";
 import { FIRST_MISSION, MissionPart } from "./job.ts";
+import { gives_up_goods, is_about_transport } from "./lost_goods.ts";
 import { first_mate_warns } from "./questions.ts";
 import { CONTRACT } from "./residence.ts";
 import { is_refusal_free } from "./royal_missions.ts";
@@ -55,12 +56,15 @@ function turns_ruler_down(yes: boolean): boolean {
 
 /**
  * YES or NO to a question of a story. Options `halved_fame`, `royal_missions`: a mission that is refused or given up needs a second YES, if it costs something. Without it the ruler asks again whether the
- * hero takes the mission, and one that he has goes on.
+ * hero takes the mission, and one that he has goes on. Option `transport_given_up`: who gives up a transport has to agree to its price.
  */
 export function story_yes_no(): boolean {
     const { text_left, text_right, text_x, text_y } = g;
     for (;;) {
         const yes = ui_yes_no() !== 0;
+        if (yes && is_about_transport()) {
+            return gives_up_goods();
+        }
         if (!(opt.halved_fame || opt.royal_missions) || !turns_ruler_down(yes) || (!yes && is_refusal_free()) || accepts_loss(yes ? "half_if_given_up" : "half_if_refused")) {
             return yes;
         }

@@ -6,8 +6,9 @@ import type { SnrState } from "../../gen/types.ts";
 import { gameEvent } from "../../machine/game_events.ts";
 import { s16, u16, u32, u8 } from "../../x86/int.ts";
 import { lmul } from "../../x86/longmath.ts";
-import { journal_job_agreed, journal_job_ended } from "../core/job_journal.ts";
+import { how_job_ended, journal_job_agreed, journal_job_ended } from "../core/job_journal.ts";
 import { opt } from "../options.ts";
+import { pays_for_lost_goods } from "../port/lost_goods.ts";
 import { chapter_end, snr_run } from "./operations.ts";
 import { snr_fetch_word, snr_load_section, snr_read_byte, snr_sync_stream, STORY_HERE, STORY_OVER } from "./script.ts";
 
@@ -86,7 +87,7 @@ export function snr_match_shared_route(port: u8, building: u8): s16 {
 
 /**
  * Tells it. When a job or a mission is over, the story is at its beginning again. Returns 0 if nothing else is to happen here now. Option `journal_jobs`: the journal says when the hero has
- * agreed to a job, and how it has ended.
+ * agreed to a job, and how it has ended. Option `transport_given_up`: see lost_goods.ts.
  * @addr 2DFF:5A04
  */
 export function snr_run_shared(): s16 {
@@ -97,7 +98,9 @@ export function snr_run_shared(): s16 {
         g.snr_shared.subsection = 0;
         if (chapter !== 0) {
             gameEvent?.({ kind: "jobEnded", job: chapter });
-            journal_job_ended(chapter, part, chapter_end.at);
+            const ended = how_job_ended(chapter, part, chapter_end.at);
+            journal_job_ended(chapter, ended);
+            pays_for_lost_goods(chapter, part, ended);
         }
     } else if (g.snr_shared.subsection !== part) {
         journal_job_agreed(chapter, g.snr_shared.subsection);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { g } from "../src/game/gen/globals.ts";
 import type { PersonId } from "../src/game/gen/ids.ts";
-import { FLEET_SHIPS, FLEETS, ID_NONE, NATION_NONE, NATIONS } from "../src/game/gen/limits.ts";
+import { FLEET_SHIPS, FLEETS, FLEETS_PER_NATION, ID_NONE, NATION_NONE, NATIONS } from "../src/game/gen/limits.ts";
 import { WorldPos } from "../src/game/gen/types.ts";
 import { setGameListener } from "../src/game/machine/game_events.ts";
 import { host } from "../src/game/machine/host.ts";
@@ -14,15 +14,18 @@ import { Ending, game_ending } from "../src/game/main_exe/core/ending.ts";
 import { calendar_midnight } from "../src/game/main_exe/core/midnight.ts";
 import { calendar_month_end, sailor_monthly_wages, time_season_change } from "../src/game/main_exe/core/month.ts";
 import { newgame_init } from "../src/game/main_exe/core/newgame.ts";
-import { fleet_ptr, nation_ptr, person_ptr, port_economy_ptr, port_ptr, ship_slot_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
+import { fame_ptr, fleet_ptr, nation_ptr, person_ptr, port_economy_ptr, port_ptr, ship_slot_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
 import { type OptionId, opt, setOption } from "../src/game/main_exe/options.ts";
 import { bank_monthly_interest, set_bank_balance } from "../src/game/main_exe/port/bank.ts";
 import { sea_midnight_supplies } from "../src/game/main_exe/sea/supplies.ts";
 import { fleet_auto_battle } from "../src/game/main_exe/world/fleet_battle.ts";
-import { fleet_ai_daily, npc_encounter_check } from "../src/game/main_exe/world/fleet_day.ts";
+import { fleet_ai_daily, fleet_ai_retarget, npc_encounter_check } from "../src/game/main_exe/world/fleet_day.ts";
 import { fleet_monthly_commanders, fleet_refill_convoy, fleet_refill_merchant } from "../src/game/main_exe/world/fleet_refill.ts";
 import { FleetFlag, Order } from "../src/game/main_exe/world/fleets.ts";
+import { Policy } from "../src/game/main_exe/world/nations.ts";
+import { npc_objective_argument } from "../src/game/main_exe/world/orders.ts";
 import { sea_in_loaded_window } from "../src/game/main_exe/world/local_route.ts";
+import { u8 } from "../src/game/x86/int.ts";
 import { startGame } from "./game-state.ts";
 import { Typist } from "./typist.ts";
 
@@ -203,6 +206,68 @@ test("option pirates_merchants: pirates leave warships alone", () => {
             pirates.mission = Order.attack_merchants;
             assert.equal(npc_encounter_check(pirates), is_merchant || !on ? other.admiral : ID_NONE, `${prey} ${on}`);
         }
+    }
+});
+
+test("option defector_helpers: after Defect the guards of the hero's new nation hunt who hunts him, not those of the old one", () => {
+    const PORTUGAL = 0, SPAIN = 1, PIRATES = 65;
+    for (const on of [false, true]) {
+        for (const serves of [PORTUGAL, SPAIN]) {
+            for (const guard_of of [PORTUGAL, SPAIN]) {
+                startGame();
+                newgame_init();
+                setOption("defector_helpers", on);
+                for (let i = 0; i < FLEETS.count; i++) {
+                    fleet_ptr(i).flags = 0;
+                }
+                const [pirates] = meeting(PIRATES, g.hero.fleet);
+                g.hero.nation_flags = u8((g.hero.nation_flags & 0xF0) | serves);
+                g.fleet_skip = u8(guard_of * FLEETS_PER_NATION + 7);
+                const guard = fleet_with(g.fleet_skip, 5);
+                person_ptr(guard.admiral).traits = 0; // not lazy
+                for (const n of [7, 8, 9]) { // only one of these can be at sea
+                    fleet_ptr(u8(guard_of * FLEETS_PER_NATION + n)).flags = FleetFlag.in_port;
+                }
+                Object.assign(guard, { x: 1200, y: 900, flags: FleetFlag.active | FleetFlag.in_port, mission: Order.guard_port });
+                fleet_ai_retarget(guard);
+                const hunts = guard.mission === Order.hunt_2 && guard.target === pirates.admiral;
+                assert.equal(hunts, guard_of === (on ? serves : PORTUGAL), JSON.stringify({ on, serves, guard_of }));
+            }
+        }
+    }
+});
+
+test("option defector_helpers: after Defect the enemies of the hero's new nation hunt him, not those of the old one", () => {
+    const [PORTUGAL, SPAIN, ENGLAND, CATALINAS]: readonly number[] = [0, 1, 2, 10];
+    /** Whom an English fleet goes after, in many turns: the numbers of the fleets. */
+    const prey = (enemy: number, serves: number): number[] => {
+        const found = new Set<number>();
+        g.hero.nation_flags = u8((g.hero.nation_flags & 0xF0) | serves);
+        Object.assign(nation_ptr(ENGLAND!), { enemy, policy: Policy.attack_stronger });
+        g.fleet_skip = u8(ENGLAND! * FLEETS_PER_NATION + 7);
+        for (let turn = 0; turn < 100; turn++) {
+            for (let i = 0; i < FLEETS.count; i++) {
+                fleet_ptr(i).flags = FleetFlag.active | FleetFlag.in_port;
+            }
+            const attacker = fleet_ptr(g.fleet_skip);
+            attacker.mission = Order.hunt;
+            [g.port_fleet, g.port_fleet_nation] = [attacker, u8(ENGLAND!)];
+            npc_objective_argument();
+            found.add(person_ptr(attacker.target as PersonId).fleet);
+        }
+        return [...found].sort((a, b) => a - b);
+    };
+    const [PORTUGUESE, SPANISH] = [[1, 2, 3, 4], [11, 12, 13, 14]] as const, HERO = g.hero.fleet;
+    fame_ptr(g.hero_id).title = 3;
+    assert.equal(HERO, 0);
+    for (const [on, serves, of_portugal, of_spain] of [
+        [false, PORTUGAL!, [HERO, ...PORTUGUESE], [CATALINAS, ...SPANISH]],
+        [false, SPAIN!, [HERO, ...PORTUGUESE], [CATALINAS, ...SPANISH]],
+        [true, PORTUGAL!, [HERO, ...PORTUGUESE], [CATALINAS, ...SPANISH]],
+        [true, SPAIN!, PORTUGUESE, [HERO, ...SPANISH]],
+    ] as const) {
+        setOption("defector_helpers", on);
+        assert.deepEqual([prey(PORTUGAL!, serves), prey(SPAIN!, serves)], [of_portugal, of_spain], `${on} ${serves}`);
     }
 });
 

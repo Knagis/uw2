@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+    <!-- The icon of the page on a home screen: a ship's wheel. Our own drawing. The PNG files beside it are pictures of it. -->
+    <rect width="512" height="512" fill="#0b2a55"/>
+    <path d="M0 390q64 -36 128 0t128 0t128 0t128 0v122h-512z" fill="#123f7a"/>
+    <path d="M0 440q64 -36 128 0t128 0t128 0t128 0v72h-512z" fill="#1a549c"/>
+    <g transform="translate(256 256) scale(.86)" fill="#e2a03f" stroke="#3a1a06" stroke-width="7" stroke-linejoin="round">
+        <g transform="rotate(0)"><path d="M-9 -62h18v-90h-18z"/><path d="M-10 -178h20l5 -22q3 -28 -15 -32q-18 4 -15 32z"/></g>
+        <g transform="rotate(45)"><path d="M-9 -62h18v-90h-18z"/><path d="M-10 -178h20l5 -22q3 -28 -15 -32q-18 4 -15 32z"/></g>
+        <g transform="rotate(90)"><path d="M-9 -62h18v-90h-18z"/><path d="M-10 -178h20l5 -22q3 -28 -15 -32q-18 4 -15 32z"/></g>
+        <g transform="rotate(135)"><path d="M-9 -62h18v-90h-18z"/><path d="M-10 -178h20l5 -22q3 -28 -15 -32q-18 4 -15 32z"/></g>
+        <g transform="rotate(180)"><path d="M-9 -62h18v-90h-18z"/><path d="M-10 -178h20l5 -22q3 -28 -15 -32q-18 4 -15 32z"/></g>
+        <g transform="rotate(225)"><path d="M-9 -62h18v-90h-18z"/><path d="M-10 -178h20l5 -22q3 -28 -15 -32q-18 4 -15 32z"/></g>
+        <g transform="rotate(270)"><path d="M-9 -62h18v-90h-18z"/><path d="M-10 -178h20l5 -22q3 -28 -15 -32q-18 4 -15 32z"/></g>
+        <g transform="rotate(315)"><path d="M-9 -62h18v-90h-18z"/><path d="M-10 -178h20l5 -22q3 -28 -15 -32q-18 4 -15 32z"/></g>
+        <path fill-rule="evenodd" d="M0 -178a178 178 0 1 0 .1 0zM0 -138a138 138 0 1 1 -.1 0z"/>
+        <circle r="158" fill="none" stroke="#fbd27a" stroke-width="8"/>
+        <circle r="66"/>
+        <circle r="30" fill="#b23a1c"/>
+    </g>
+</svg>

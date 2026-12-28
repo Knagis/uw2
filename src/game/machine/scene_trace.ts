@@ -20,3 +20,13 @@ export let sceneShown: SceneListener | undefined;
 export function setSceneShown(listener: SceneListener | undefined): void {
     sceneShown = listener;
 }
+
+/**
+ * Called when the first of the intro's logos begins to appear: the page's CD soundtrack begins there (shared/music_now.ts), almost 18 seconds before the game's own music.
+ * @unsaved listeners don't belong to the game
+ */
+export let logosBegin: (() => void) | undefined;
+
+export function setLogosBegin(listener: (() => void) | undefined): void {
+    logosBegin = listener;
+}

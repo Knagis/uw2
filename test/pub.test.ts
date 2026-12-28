@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { G, g } from "../src/game/gen/globals.ts";
 import type { PortId } from "../src/game/gen/ids.ts";
-import { FLEET_SHIPS, ID_NONE, INVENTORY_SIZE, MATES_MOST, PORT_SUPPLY_FIRST } from "../src/game/gen/limits.ts";
+import { FLEET_SHIPS, ID_NONE, INVENTORY_SIZE, ITEM_TREASURE_COUNT, MATES_MOST, PORT_SUPPLY_FIRST } from "../src/game/gen/limits.ts";
 import { text_puts, text_set_pos } from "../src/game/kl/text/console.ts";
 import { type Happening, setGameListener } from "../src/game/machine/game_events.ts";
 import { gfxContext, setGfxTrace } from "../src/game/machine/gfx_trace.ts";
@@ -14,13 +14,14 @@ import { withBuffer } from "../src/game/machine/stack.ts";
 import { plainText, textsShownBy } from "../src/game/machine/text_trace.ts";
 import { game_set_hero_record_ptrs } from "../src/game/main_exe/core/hero.ts";
 import {
-    discovery_ptr, fame_ptr, person_ptr, port_economy_ptr, port_ptr, region_prices_ptr, ship_ptr, ship_slot_ptr, supply_ptr, waitress_ptr,
+    discovery_ptr, fame_ptr, item_ptr, person_ptr, port_economy_ptr, port_ptr, region_prices_ptr, ship_ptr, ship_slot_ptr, supply_ptr, waitress_ptr,
 } from "../src/game/main_exe/core/tables.ts";
+import { game_load_world_data } from "../src/game/main_exe/core/newgame.ts";
 import { opt, type OptionId, setOption } from "../src/game/main_exe/options.ts";
 import { Job, job } from "../src/game/main_exe/port/job.ts";
 import { tavern_cmd_dismiss_crew, tavern_cmd_recruit_crew, tavern_recruit_crew_prompt } from "../src/game/main_exe/port/pub_crew.ts";
-import { tavern_patron_hire, tavern_patron_treat } from "../src/game/main_exe/port/pub_guests.ts";
-import { tavern_treat_rumor } from "../src/game/main_exe/port/pub_rumors.ts";
+import { tavern_patron_gossip, tavern_patron_hire, tavern_patron_sell_treasure_map, tavern_patron_treat } from "../src/game/main_exe/port/pub_guests.ts";
+import { tavern_treat_informant, tavern_treat_rumor } from "../src/game/main_exe/port/pub_rumors.ts";
 import { waitress_cmd_give_gift, waitress_cmd_tell_stories, waitress_job_info } from "../src/game/main_exe/port/waitress.ts";
 import { ui_person_say } from "../src/game/main_exe/ui/talk.ts";
 import { startGame } from "./game-state.ts";
@@ -29,7 +30,7 @@ import { Player } from "./typist.ts";
 const [ENTER, ESC] = [0x1C0D, 0x011B] as const;
 const typed = (text: string): number[] => [...text].map((c) => (c === "\r" ? ENTER : c.charCodeAt(0)));
 const HERO = 3, GUEST = 109, PORT = 33, MELANIE = 13;
-const OPTIONS: readonly OptionId[] = ["recruit_rich", "hire_high_rank", "treat_rumor_wrap", "waitress_job_texts", "text_first_letter"];
+const OPTIONS: readonly OptionId[] = ["recruit_rich", "hire_high_rank", "treat_rumor_wrap", "waitress_job_texts", "text_first_letter", "debtor_named_first", "treasure_map_once", "waitress_far_goods", "hidden_ports_unmentioned"];
 
 let happened: Happening[] = [];
 
@@ -224,4 +225,67 @@ test("the debtor answers in his own window while the hero's is open above it", (
     tavern_patron_treat();
     assert.deepEqual(spoken, [["hero", HERO], ["person", GUEST], ["hero", HERO]]);
     assert.deepEqual(happened, [{ kind: "debtorMet", port: PORT, debtor: GUEST, gold: 100_000 }]);
+});
+
+test("option: who has the number of the last port isn't the debtor before the Bank has named him", () => {
+    g.hero.luck = 100;
+    have_job(Job.debt, GUEST, PORT);
+    [g.snr_shared.section, g.snr_shared.subsection] = [Job.debt, 0];
+    g.set_snr_shared_vars(19, 60); // the lots of his last job
+    person_ptr(GUEST).port = 5;
+    const NEAR = GUEST % 3;
+    const asked = (): boolean[] => {
+        const { gold } = g;
+        g.cur_port = PORT;
+        type(ENTER, ENTER, ENTER);
+        tavern_patron_gossip();
+        g.cur_port = NEAR;
+        type(ENTER, ENTER);
+        return [g.gold === gold + 60 * 50_000, tavern_treat_informant() !== 0];
+    };
+    const before = ds.readCopy(0, 0xC000);
+    assert.deepEqual(asked(), [true, true]);
+    ds.write(0, before);
+    setOption("debtor_named_first", true);
+    assert.deepEqual(asked(), [false, false]);
+    g.snr_shared.subsection = 1; // now he is named
+    assert.deepEqual(asked(), [true, true]);
+});
+
+test("option: the map of a treasure that the hero has dug up isn't sold again", () => {
+    const TREASURE = 95, MAP = TREASURE - ITEM_TREASURE_COUNT, place = discovery_ptr(item_ptr(MAP).stat), [MAP_BOUGHT, DUG_UP] = [0x20, 0x10];
+    const offers = (flags: number, ...carries: number[]): boolean => {
+        for (let i = 0; i < INVENTORY_SIZE; i++) {
+            g.set_inventory(i, carries[i] ?? ID_NONE);
+        }
+        place.flags = 0x80 | flags;
+        const [says] = [texts([ESC, ESC, ESC], tavern_patron_sell_treasure_map).join("")];
+        assert.notEqual(/Aren't you done/.test(says), /you can have this map/.test(says));
+        return /you can have this map/.test(says);
+    };
+    have_job(Job.treasure, GUEST, TREASURE);
+    const all = (): boolean[] => [offers(0), offers(MAP_BOUGHT, MAP), offers(MAP_BOUGHT), offers(MAP_BOUGHT | DUG_UP, TREASURE)];
+    assert.deepEqual(without_and_with("treasure_map_once", all), [[true, false, true, true], [true, false, true, false]], "a map that he has lost he can buy again");
+});
+
+test("option: a waitress names a port for the goods that only ports overseas are known for", () => {
+    game_load_world_data();
+    [g.hero.charm, g.pub_attendant.affection] = [100, 100];
+    /** All goods about which a Guild or a ruler can ask, and what she says about them. */
+    const told = (): Record<string, string> => Object.fromEntries([...Array(10).keys(), ...Array.from({ length: 12 }, (_, i) => 26 + i)].map((goods) => {
+        have_job(Job.buy_goods, 0, goods);
+        return [plainText(g.goods_names(goods)), texts([ENTER], waitress_job_info).join("")];
+    }));
+    const [without, all] = without_and_with("waitress_far_goods", told);
+    const unknown = Object.keys(without).filter((goods) => /Sorry, I don't know/.test(without[goods]!));
+    assert.deepEqual(unknown, ["Cinnamon", "Nutmeg", "Tobacco", "Ivory"]);
+    assert.deepEqual(unknown.map((goods) => /is sold in (.*)\./.exec(all[goods]!)?.[1]), ["Ceylon", "Banda", "Caracas", "San Jorge"]);
+    assert.deepEqual({ ...all, ...Object.fromEntries(unknown.map((goods) => [goods, ""])) }, { ...without, ...Object.fromEntries(unknown.map((goods) => [goods, ""])) }, "nothing else changes");
+
+    // a port that the story hides now
+    const CEYLON = 83, HIDDEN = 0x20;
+    port_ptr(CEYLON).flags |= HIDDEN;
+    assert.match(told().Cinnamon!, /sold in Ceylon/);
+    setOption("hidden_ports_unmentioned", true);
+    assert.match(told().Cinnamon!, /sold in Malacca/);
 });

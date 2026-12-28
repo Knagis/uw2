@@ -3,7 +3,7 @@
 // 4.2), so it stays in DGROUP.
 import { g } from "../../gen/globals.ts";
 import type { GoodsId, ShipSlotId } from "../../gen/ids.ts";
-import { CARGO_PLACES, DOCK_SLOTS, FLEET_SHIPS, ID_NONE, SLOT_DOCK_FIRST } from "../../gen/limits.ts";
+import { CARGO_PLACES, DOCK_SLOTS, FLEET_SHIPS, ID_NONE, PORT_DOCK_FLAG, SLOT_DOCK_FIRST, SUPPLIES } from "../../gen/limits.ts";
 import { type Fleet, ShipSlot, Supply } from "../../gen/types.ts";
 import { uint_min } from "../../kl/math.ts";
 import { ds } from "../../machine/mem.ts";
@@ -41,6 +41,26 @@ export function fleet_count_active_ships(): u16 {
         }
     }
     return n;
+}
+
+/** Places of the hero's fleet for one more ship. One that he can still fetch from a Shipyard, e.g. his ruler's, has its place already. */
+export function free_fleet_places(): u16 {
+    let n: u16 = 0;
+    for (let slot = 0; slot < FLEET_SHIPS; slot++) {
+        n = u16(n + (is_free(ship_slot_ptr(slot)) ? 1 : 0));
+    }
+    return n;
+}
+
+/** The ship that is being built for the hero in this port, or that he can fetch there. Undefined: none. */
+export function ship_being_built_here(): ShipSlotId | undefined {
+    const here = u8(g.cur_port | PORT_DOCK_FLAG);
+    for (let slot = 0; slot < SUPPLIES.count; slot++) {
+        if (supply_ptr(slot).captain === here && is_being_built(ship_slot_ptr(slot))) {
+            return slot;
+        }
+    }
+    return undefined;
 }
 
 /** So many of these goods all ships in the hero's fleet carry together. */

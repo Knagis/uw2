@@ -7,6 +7,7 @@ import { thisBuild } from "../game/shared/build.ts";
 import { FrontBuffer } from "../game/shared/front_buffer.ts";
 import { type Delays, InputRing } from "../game/shared/input_ring.ts";
 import type { FromWorker, GameEnd, GoBackMessage, Place, StartMessage } from "../game/shared/messages.ts";
+import type { MusicNow } from "../game/shared/music_now.ts";
 import type { Report } from "../game/shared/report.ts";
 import { Timings } from "../game/shared/timings.ts";
 import type { LoadedFile } from "./files.ts";
@@ -28,10 +29,14 @@ export interface GameListener {
     readonly battleBegan: (game: SavedGame, place: Place) => void;
     /** He has lost it, and the title menu comes. */
     readonly battleLost: () => void;
+    /** It has ended in another way, e.g. by End Game, and the title menu comes. */
+    readonly over: () => void;
     /** After input.watch(true), with every picture. */
     readonly report: (report: Report) => void;
     /** KOEI.COM beeps as the player starts the game. `sound.beep()` plays it. */
     readonly beep: () => void;
+    /** The music does something else now. */
+    readonly music: (now: MusicNow) => void;
 }
 
 export class Game {
@@ -45,7 +50,7 @@ export class Game {
     /** The options that the game knows to be on. */
     readonly #optionsOn: Set<OptionId>;
     /** What the player has changed of the game's delays in the page, and the number of the last such input, until the game has taken it. */
-    #delaysSent: { readonly now: Partial<Delays>; readonly number: number } | undefined;
+    #delaysSent: { readonly now: Partial<Delays>; readonly number: number; readonly isTaken: boolean } | undefined;
     #lastSign = { count: -1, at: 0, seen: 0 };
     /** It has told the page why it doesn't go on. */
     #stopped = false;
@@ -69,8 +74,12 @@ export class Game {
                 listener.battleBegan(data.beforeBattle, data.place);
             } else if ("lost" in data) {
                 listener.battleLost();
+            } else if ("over" in data) {
+                listener.over();
             } else if ("beep" in data) {
                 listener.beep();
+            } else if ("music" in data) {
+                listener.music(data.music);
             } else {
                 listener.report(data.report);
             }
@@ -99,15 +108,16 @@ export class Game {
 
     /** The game's own settings Graphics Delay and Sail Delay. Undefined: nothing runs that has them. Call it once per frame. */
     public get delays(): Delays | undefined {
-        if (this.#delaysSent && this.input.taken >= this.#delaysSent.number) {
-            this.#delaysSent = undefined;
+        const sent = this.#delaysSent;
+        if (sent && this.input.taken >= sent.number) {
+            this.#delaysSent = sent.isTaken ? undefined : { ...sent, isTaken: true }; // not at the first look: the game takes it a moment before it says what the settings are now
         }
         const now = this.#stopped ? undefined : this.input.delays;
         return now && { ...now, ...this.#delaysSent?.now };
     }
     public setDelays(changed: Partial<Delays>): void {
         if (this.input.send({ delays: changed })) {
-            this.#delaysSent = { now: { ...this.#delaysSent?.now, ...changed }, number: this.input.sent };
+            this.#delaysSent = { now: { ...this.#delaysSent?.now, ...changed }, number: this.input.sent, isTaken: false };
         }
     }
 

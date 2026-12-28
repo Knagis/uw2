@@ -43,6 +43,44 @@ export type Area = Pick<HitRect, "left" | "right" | "top" | "bottom">;
 /** Is the point in the rectangle? */
 export const contains = (r: Area, x: s16, y: s16): boolean => r.left <= x && x < r.right && r.top <= y && y < r.bottom;
 
+/** The space between two items of a menu is 8 pixels, between YES and NO 16; what is farther apart than this has something else between it, e.g. the bar between less and more, or is no menu. */
+const MOST_BETWEEN = 16;
+
+/**
+ * Of the first `count` items the one at this point, or undefined. Option `click_between_items`: in the space between two items, one above the other or side by side, the nearer one of them.
+ * Beside the first and the last item nothing changes, for a click there closes the menu or drags it.
+ */
+export function item_at(count: s16, x: s16, y: s16): s16 | undefined {
+    for (let item: s16 = 0; item < count; item++) {
+        if (contains(g.menu_hit_rects(u16(item)), x, y)) {
+            return item;
+        }
+    }
+    return opt.click_between_items ? nearer_item(count, (r) => r.left <= x && x < r.right, (r) => [r.top, r.bottom], y)
+        ?? nearer_item(count, (r) => r.top <= y && y < r.bottom, (r) => [r.left, r.right], x) : undefined;
+}
+
+/** `at` lies between the ends of two items in a line, those that `in_line` accepts: the nearer one of them, if they are close together. `ends`: where an item begins and ends on that line. */
+function nearer_item(count: s16, in_line: (r: Area) => boolean, ends: (r: Area) => readonly [begin: s16, end: s16], at: s16): s16 | undefined {
+    let before: { readonly item: s16; readonly end: s16 } | undefined, behind: { readonly item: s16; readonly begin: s16 } | undefined;
+    for (let item: s16 = 0; item < count; item++) {
+        const r = g.menu_hit_rects(u16(item));
+        if (!in_line(r)) {
+            continue;
+        }
+        const [begin, end] = ends(r);
+        if (end <= at && (!before || end > before.end)) {
+            before = { item, end };
+        } else if (begin > at && (!behind || begin < behind.begin)) {
+            behind = { item, begin };
+        }
+    }
+    if (!before || !behind || s16(behind.begin - before.end) > MOST_BETWEEN) {
+        return undefined;
+    }
+    return s16(at - before.end) < s16(behind.begin - 1 - at) ? before.item : behind.item;
+}
+
 /**
  * Draws the cursor on the current item (`restore` = 0): the item in inverted colours, or with g.menu_box_cursor a green frame around it. An
  * inverted item becomes normal when it is drawn again; a frame goes away with `restore` = 1. So `ui_picker_draw_cursor(g.menu_box_cursor)`
@@ -118,7 +156,7 @@ export function menu_move_cursor(): void {
 }
 
 /**
- * Puts the cursor on the item under the mouse pointer; g.pointer_on_button says whether there is one. Nothing happens if the pointer hasn't
+ * Puts the cursor on the item under the mouse pointer (item_at); g.pointer_on_button says whether there is one. Nothing happens if the pointer hasn't
  * moved since the last call.
  * @addr 0FC4:35C0
  */
@@ -129,14 +167,9 @@ export function ui_hitbox_under_pointer(): void {
     }
     g.pointer_x = x;
     g.pointer_y = y;
-    g.pointer_on_button = 0;
-    for (let item = 0; item < g.menu_count; item++) {
-        if (contains(g.menu_hit_rects(item), x, y)) {
-            g.menu_cursor = item;
-            g.pointer_on_button = 1;
-            return;
-        }
-    }
+    const item = item_at(g.menu_count, x, y);
+    g.menu_cursor = item ?? g.menu_cursor;
+    g.pointer_on_button = item === undefined ? 0 : 1;
 }
 
 /**
@@ -353,7 +386,7 @@ class HeldButton {
                 return 0;
             }
             const [x, y] = pointer_position();
-            if (host.irq0 >= this.#next && contains(g.menu_hit_rects(u16(this.#item)), x, y)) {
+            if (host.irq0 >= this.#next && item_at(g.menu_count, x, y) === this.#item) {
                 this.#next = host.irq0 + AGAIN;
                 return Key.enter;
             }

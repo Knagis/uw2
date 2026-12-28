@@ -42,7 +42,7 @@ export const are_loaded = (): boolean => g.snr_shared.subsection === 1;
 const HAS_DELIVERED = 0;
 
 /** "" or "s", for "%d lot%s". */
-const ending = (count: u16): u16 => g.plural_endings(count === 1 ? 1 : 0);
+export const ending = (count: u16): u16 => g.plural_endings(count === 1 ? 1 : 0);
 /** What the lots that are missing in the other port cost, if the hero brings no more. */
 const price_of = (missing: u16, { transport }: TransportJob): s32 => lmul(missing, transport.price);
 
@@ -71,7 +71,7 @@ export function offer_transport({ target, goods, price, lots, level, months, pay
 
 // ------------------------------------------------------------ the head traders
 /** What this Market pays for these goods today. */
-const paid_here = (goods: GoodsId): u16 => u16(price_paid_in(g.cur_port_economy, region_prices_ptr(g.cur_port_economy.price_zone), goods));
+export const paid_here = (goods: GoodsId): u16 => u16(price_paid_in(g.cur_port_economy, region_prices_ptr(g.cur_port_economy.price_zone), goods));
 
 /**
  * He has the goods, but no more than the ships have room for: with too little room the hero may come again. The time runs from now on. A missing lot costs at least what this Market pays for it today,

@@ -4,16 +4,18 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { g } from "../src/game/gen/globals.ts";
 import type { NobleId, PortId } from "../src/game/gen/ids.ts";
-import { DOCK_SLOTS, ID_NONE, INVENTORY_SIZE, MATES_MOST, NOBLE_KING_FIRST, SLOT_DOCK_FIRST } from "../src/game/gen/limits.ts";
+import { DOCK_SLOTS, ID_NONE, INVENTORY_SIZE, MATES_MOST, NOBLE_KING_FIRST, PORT_DOCK_FLAG, SLOT_DOCK_FIRST } from "../src/game/gen/limits.ts";
+import { Fleet } from "../src/game/gen/types.ts";
 import { type GameEvent, setGameListener } from "../src/game/machine/game_events.ts";
 import { gfxContext } from "../src/game/machine/gfx_trace.ts";
 import { host } from "../src/game/machine/host.ts";
 import { ds } from "../src/game/machine/mem.ts";
 import { setFocusChanged } from "../src/game/machine/menu_trace.ts";
 import { setTextShown } from "../src/game/machine/text_trace.ts";
+import { Post } from "../src/game/main_exe/core/crew.ts";
 import { snr_open_files } from "../src/game/main_exe/core/files.ts";
 import { game_set_hero_record_ptrs } from "../src/game/main_exe/core/hero.ts";
-import { discovery_ptr, fame_ptr, nation_ptr, noble_ptr, port_economy_ptr, port_ptr, ship_slot_ptr } from "../src/game/main_exe/core/tables.ts";
+import { discovery_ptr, fame_ptr, nation_ptr, noble_ptr, person_ptr, port_economy_ptr, port_ptr, ship_slot_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
 import { type OptionId, setOption } from "../src/game/main_exe/options.ts";
 import { bank_balance, set_bank_balance } from "../src/game/main_exe/port/bank.ts";
 import { gamble_bj_play_hands } from "../src/game/main_exe/port/blackjack.ts";
@@ -23,13 +25,15 @@ import { guild_cmd_job_assignment } from "../src/game/main_exe/port/guild.ts";
 import { Aid, palace_arrest, palace_cmd_defect, palace_cmd_gold_aid, palace_cmd_ship_aid, palace_cmd_tax_free_permit } from "../src/game/main_exe/port/palace.ts";
 import { palace_report_region_value } from "../src/game/main_exe/port/palace_sphere.ts";
 import { lesson_price, residence_gunnery_lesson } from "../src/game/main_exe/port/residence.ts";
+import { SHIP_BEING_BUILT } from "../src/game/main_exe/port/ships.ts";
+import { u16 } from "../src/game/x86/int.ts";
 import { startGame } from "./game-state.ts";
 import { Typist } from "./typist.ts";
 
 const [ENTER, ESC, RIGHT] = [0x1C0D, 0x011B, 0x4D00] as const;
 const YES = ENTER;
 const HERO = 3, PORT: PortId = 33, HOLLAND = 5, ENGLAND = 3;
-const OPTIONS: readonly OptionId[] = ["arrest_fine", "earned_ships", "lesson_price_wrap", "false_rumor_south"];
+const OPTIONS: readonly OptionId[] = ["arrest_fine", "earned_ships", "gift_ship_place", "lesson_price_wrap", "false_rumor_south"];
 
 const typed = (text: string): number[] => [...text].map((c) => (c === "\r" ? ENTER : c.charCodeAt(0)));
 
@@ -183,6 +187,34 @@ test("the ruler gives a ship as before when bigger ships must be earned", () => 
     assert.deepEqual(as_before, [[{ kind: "shipFromRuler", port: PORT, nation: HOLLAND, type: FULL_RIGGED, name: "Nina" }], 0]);
     setOption("earned_ships", true);
     assert.deepEqual(given(), as_before);
+});
+
+test("option gift_ship_place: the ruler gives no ship when the last place is that of one that waits elsewhere", () => {
+    const next_fleet = u16(g.hero_fleet.p + Fleet.size), SHIP = 0x10;
+    g.set_mate_roster(0, 77);
+    person_ptr(77).post = Post.navigator;
+    nation_ptr(HOLLAND).set_aid(Aid.ships, 1);
+    nation_ptr(HOLLAND).set_aid(Aid.ship_type, 16);
+    for (let i = 0; i < SLOT_DOCK_FIRST; i++) {
+        ship_slot_ptr(i).status = i < 9 ? SHIP : SHIP_BEING_BUILT;
+        supply_ptr(i).captain = i < 9 ? HERO : 20 | PORT_DOCK_FLAG;
+    }
+    for (let i = 0; i < DOCK_SLOTS.count; i++) {
+        ship_slot_ptr(SLOT_DOCK_FIRST + i).status = 0;
+    }
+    g.cur_port_economy = port_economy_ptr(PORT);
+    g.cur_port_economy.build_days = ID_NONE;
+    const before = ds.readCopy(0, 0xC000), fleet_behind = ds.readCopy(next_fleet, Fleet.size);
+    type(ENTER, ENTER, ENTER, ENTER);
+    palace_cmd_ship_aid();
+    assert.equal(nation_ptr(HOLLAND).aid(Aid.ships), 0);
+    assert.notDeepEqual(ds.readCopy(next_fleet, Fleet.size), fleet_behind, "written over the next fleet");
+    ds.write(0, before);
+    setOption("gift_ship_place", true);
+    type(ENTER);
+    palace_cmd_ship_aid();
+    assert.equal(nation_ptr(HOLLAND).aid(Aid.ships), 1);
+    assert.deepEqual(ds.readCopy(next_fleet, Fleet.size), fleet_behind);
 });
 
 test("jobs, contracts, discoveries and lessons", () => {

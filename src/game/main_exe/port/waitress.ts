@@ -5,7 +5,7 @@
 import { G, g } from "../../gen/globals.ts";
 import type { DiscoveryId, ItemId, NationId, PortId, WaitressId } from "../../gen/ids.ts";
 import {
-    DISCOVERIES, FLEETS_PER_NATION, ID_NONE, INVENTORY_SIZE, ITEM_TREASURE_COUNT, MARKET_PLACES, NATION_NONE, NATIONS, REGION_PRICES, WAITRESSES,
+    DISCOVERIES, FLEETS_PER_NATION, ID_NONE, INVENTORY_SIZE, ITEM_TREASURE_COUNT, MARKET_PLACES, NATION_NONE, NATIONS, PORT_SUPPLY_FIRST, REGION_PRICES, WAITRESSES,
 } from "../../gen/limits.ts";
 import { type Fleet, Waitress } from "../../gen/types.ts";
 import { rand_n, uint_min } from "../../kl/math.ts";
@@ -15,6 +15,7 @@ import { gameEvent } from "../../machine/game_events.ts";
 import { ds } from "../../machine/mem.ts";
 import { idiv16, s16, u16, u8, udiv16 } from "../../x86/int.ts";
 import { bookkeeper_says } from "../core/crew.ts";
+import { is_unmentioned } from "../core/hidden_ports.ts";
 import { fill_list, find_in_inventory, items_by_name } from "../core/lists.ts";
 import { text_print_message } from "../core/messages.ts";
 import { discovery_ptr, fleet_ptr, item_ptr, person_ptr, port_economy_ptr, port_ptr, region_prices_ptr, waitress_ptr } from "../core/tables.ts";
@@ -370,18 +371,27 @@ function tell_region_of(id: PortId): void {
     }
 }
 
-/** Goods to buy: a port that is known for them, or else a region that sells them. */
+/**
+ * Goods to buy: a port that is known for them, or else a region that sells them. Cinnamon, Nutmeg, Tobacco, Ivory and some others are only the specialty of ports farther away, so she never knows: option
+ * `waitress_far_goods`.
+ */
 function tell_where_sold(goods: u16): void {
     if (!has_heard()) {
         says(399);
         return;
     }
-    for (let port = 0; port < PORTS_SHE_KNOWS; port++) {
-        const { specialty, specialty_need, commerce } = port_economy_ptr(port);
-        if (specialty === goods && 10 * specialty_need <= s16(commerce)) {
-            says(400, g.goods_names(goods), port_ptr(port).name);
-            return;
+    const known_for_them = (first: PortId, end: PortId): boolean => {
+        for (let port = first; port < end; port++) {
+            const { specialty, specialty_need, commerce } = port_economy_ptr(port);
+            if (specialty === goods && 10 * specialty_need <= s16(commerce) && !is_unmentioned(port)) {
+                says(400, g.goods_names(goods), port_ptr(port).name);
+                return true;
+            }
         }
+        return false;
+    };
+    if (known_for_them(0, PORTS_SHE_KNOWS)) {
+        return;
     }
     for (let region = 0; region < REGION_PRICES.count; region++) {
         const prices = region_prices_ptr(region);
@@ -398,7 +408,9 @@ function tell_where_sold(goods: u16): void {
             }
         }
     }
-    says(399);
+    if (!opt.waitress_far_goods || !known_for_them(PORTS_SHE_KNOWS, PORT_SUPPLY_FIRST)) {
+        says(399);
+    }
 }
 
 /** After "I believe it's around": the position of the port. */

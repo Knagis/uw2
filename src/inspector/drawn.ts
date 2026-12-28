@@ -102,7 +102,7 @@ export function describeOp(op: DrawOp): string {
         case "xorRect":
             return `area xor ${op.color}`;
         case "maskedSprite":
-            return "sprite";
+            return op.ours ? "sprite, made by an option" : "sprite";
         case "pictureDecode":
             return "packed picture";
         case "dacWrite":

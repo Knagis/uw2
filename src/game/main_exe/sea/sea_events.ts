@@ -12,7 +12,7 @@ import { gameEvent } from "../../machine/game_events.ts";
 import { s16, u16, u8 } from "../../x86/int.ts";
 import { person_list_hero_and_crew, Post } from "../core/crew.ts";
 import { text_print_message } from "../core/messages.ts";
-import { person_ptr, ship_slot_ptr, supply_ptr } from "../core/tables.ts";
+import { person_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
 import { fleet_count_active_ships, fleet_recalc_strength, is_ship, SHIP } from "../port/ships.ts";
 import { ui_wait_key_caret } from "../ui/caret.ts";
@@ -57,7 +57,7 @@ export function sea_event_kraken(): s16 {
 }
 
 /**
- * The last ship is gone with its crew and cargo, but its captain is still there, as an ordinary mate. The record of the ship stays in use for good.
+ * The last ship is gone with its crew and cargo, but its captain is still there, as an ordinary mate. The record of the ship stays in use for good (option `trade_in_record`).
  * @addr 2DFF:3178
  */
 export function sea_event_vanishing_ship(): s16 {
@@ -68,6 +68,9 @@ export function sea_event_vanishing_ship(): s16 {
     report_ship_lost(slot, "vanished", false);
     const supply = supply_ptr(slot);
     ship_slot_ptr(slot).status &= ~SHIP;
+    if (opt.trade_in_record) {
+        ship_ptr(ship_slot_ptr(slot).ship).type = ID_NONE;
+    }
     person_ptr(supply.captain).post = Post.navigator;
     supply.captain = ID_NONE;
     return 1;

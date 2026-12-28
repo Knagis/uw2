@@ -10,12 +10,12 @@ import { host } from "../src/game/machine/host.ts";
 import { battle_boarding_kills } from "../src/game/main_exe/battle/boarding.ts";
 import { battle_encounter_enemy_attacks } from "../src/game/main_exe/battle/encounter.ts";
 import { battle_setup_field } from "../src/game/main_exe/battle/setup.ts";
-import { battle_turn_loop } from "../src/game/main_exe/battle/start.ts";
+import { battle_add_supporting_fleets, battle_turn_loop } from "../src/game/main_exe/battle/start.ts";
 import { fighters_of_hero, Outcome, ships_of } from "../src/game/main_exe/battle/units.ts";
 import { newgame_init } from "../src/game/main_exe/core/newgame.ts";
 import { fleet_ptr, person_ptr, ship_ptr, ship_slot_ptr, ship_type_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
 import { opt, type OptionId, setOption } from "../src/game/main_exe/options.ts";
-import { u16 } from "../src/game/x86/int.ts";
+import { u16, u8 } from "../src/game/x86/int.ts";
 import { small_battle } from "./at_battle.ts";
 import { startGame } from "./game-state.ts";
 import { Player } from "./typist.ts";
@@ -131,6 +131,30 @@ test("option surrender_share: a war fleet takes what it says", () => {
     };
     assert.deepEqual(both("surrender_share", () => surrender(ENGLISH)), { off: [20_000, 60, 12, 0, ID_NONE, 0, ID_NONE], on: [10_000, 30, 12, 0, ID_NONE, 0, ID_NONE] });
     assert.deepEqual(both("surrender_share", () => surrender(65)), { off: [5_000, 0, ID_NONE, 0, ID_NONE, 0, ID_NONE], on: [5_000, 0, ID_NONE, 0, ID_NONE, 0, ID_NONE] }, "pirates do as before");
+});
+
+test("option defector_helpers: the fleets of the nation for which the hero sails now help him", () => {
+    const [PORTUGUESE, SPANISH, SPANISH_2]: readonly FleetId[] = [7, 17, 18], PORTUGAL = 0, SPAIN = 1, EXISTS = 0x20;
+    const PIRATE = fleet_ptr(61).admiral;
+    for (const id of Array.from({ length: 70 }, (_, i): FleetId => i).filter((i) => i > 0)) {
+        fleet_ptr(id).flags = 0;
+    }
+    for (const id of [PORTUGUESE!, SPANISH!, SPANISH_2!, 61]) {
+        Object.assign(fleet_ptr(id), { flags: 1, x: g.hero_fleet.x, y: g.hero_fleet.y });
+    }
+    /** Who helps the attacker and who the defender: a number of a fleet, or undefined. */
+    const helpers = (nation: number, attacker: PersonId, defender: PersonId): (FleetId | undefined)[] => {
+        g.hero.nation_flags = u8(EXISTS | nation);
+        const helps: [PersonId][] = [[ID_NONE], [ID_NONE]];
+        host.attach(new Player([ENTER, ENTER]));
+        battle_add_supporting_fleets(attacker, defender, helps[0]!, helps[1]!);
+        return helps.map(([person]) => (person === ID_NONE ? undefined : person_ptr(person).fleet));
+    };
+    assert.deepEqual(both("defector_helpers", () => helpers(PORTUGAL, g.hero_id, PIRATE)), { off: [PORTUGUESE, undefined], on: [PORTUGUESE, undefined] });
+    assert.deepEqual(both("defector_helpers", () => helpers(SPAIN, g.hero_id, PIRATE)), { off: [PORTUGUESE, undefined], on: [SPANISH, undefined] });
+    assert.deepEqual(both("defector_helpers", () => helpers(SPAIN, PIRATE, g.hero_id)), { off: [undefined, PORTUGUESE], on: [undefined, SPANISH] });
+    assert.deepEqual(both("defector_helpers", () => helpers(SPAIN, g.hero_id, fleet_ptr(PORTUGUESE!).admiral)), { off: [undefined, undefined], on: [SPANISH, undefined] });
+    assert.deepEqual(both("defector_helpers", () => helpers(SPAIN, g.hero_id, fleet_ptr(SPANISH!).admiral)), { off: [PORTUGUESE, SPANISH_2], on: [undefined, SPANISH_2] });
 });
 
 test("a battle without anybody who could end it ends at night", () => {

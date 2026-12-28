@@ -6,18 +6,18 @@ import { Key } from "../src/game/kl/input/kbd.ts";
 import { setSceneShown } from "../src/game/machine/scene_trace.ts";
 import { type OptionId, opt, setOption } from "../src/game/main_exe/options.ts";
 import { set_hit_rect } from "../src/game/main_exe/ui/menu.ts";
-import { ui_rect_selector } from "../src/game/main_exe/ui/picker.ts";
+import { type Area, item_at, ui_rect_selector } from "../src/game/main_exe/ui/picker.ts";
 import type { s16 } from "../src/game/x86/int.ts";
 import { Player } from "./live-player.ts";
 import { Enough, gameAtSea, liveGame, playUntil, STREET, toSea, toStreet } from "./live-walk.ts";
 
-const OPTIONS: readonly OptionId[] = ["click_walks_there", "click_beside_closes", "keys_ignore_pointer", "town_any_key_walks", "menu_keys", "hover_selects", "map_scroll", "more_shortcuts"];
+const OPTIONS: readonly OptionId[] = ["click_walks_there", "click_beside_closes", "keys_ignore_pointer", "town_any_key_walks", "menu_keys", "hover_selects", "click_between_items", "map_scroll", "more_shortcuts"];
 afterEach(() => {
     OPTIONS.forEach((id) => setOption(id, false));
     setSceneShown(undefined);
 });
 
-const F4 = 0x3E00, ESC = 0x011B, ZERO = 0x0B30;
+const F4 = 0x3E00, ESC = 0x011B, ZERO = 0x0B30, ENTER = 0x1C0D, UP = 0x4800, DOWN = 0x5000;
 type Spot = readonly [x: number, y: number];
 /** The command buttons, and a place where there is nothing but the town or the sea. */
 const FLEET: Spot = [628, 100], INFO: Spot = [628, 250], NAVIGATION: Spot = [628, 330], NOWHERE: Spot = [20, 250];
@@ -117,6 +117,16 @@ test("a click beside a menu closes it, unless the button is released on an item"
     }
 });
 
+test("a click anywhere beside the Settings closes them, also where the list of the saved games was before", () => {
+    const toOptions = [press(F4), press(UP), press(ENTER)], saves = [press(DOWN), press(ENTER), press(ESC)];
+    const SETTINGS = "10 items", OPTIONS_MENU = "4 items", IN_WINDOW: Spot = [220, 200];
+    const after = (acts: readonly Act[], ...options: OptionId[]): string[] => inStreet([...toOptions, ...saves, press(ENTER), ...acts], ...options).slice(7).map(({ menu }) => menu);
+    for (const spot of [[320, 235], [460, 160], [180, 160], [320, 20], NOWHERE] as const) {
+        assert.deepEqual(after([click(IN_WINDOW), click(spot)], "click_beside_closes"), [SETTINGS, SETTINGS, OPTIONS_MENU], `at ${spot.join()}`);
+    }
+    assert.deepEqual(after([click([320, 235])]), [SETTINGS, SETTINGS], "the original");
+});
+
 test("a click beside the places for going ashore cancels, too", () => {
     const player = toStreet(new Player()), { game } = liveGame(player, undefined, true);
     playUntil(game, () => game.start(), () => player.real > STREET + 2000);
@@ -167,6 +177,49 @@ test("the item under the pointer is the selected one; one that only lies there l
     const DOWN = 0x5000, acts = [click(FLEET), move(fourth), press(DOWN), press(DOWN), move(second), move(NOWHERE), move(fifth)];
     assert.deepEqual(cursors(acts, "hover_selects"), [3, 4, 5, 1, 1, 4]);
     assert.deepEqual(cursors(acts), [0, 1, 2, 2, 2, 2], "the original");
+});
+
+test("between two items the nearer one takes the click, and only there", () => {
+    const cursors = (acts: readonly Act[], ...options: OptionId[]): number[] => {
+        const cursor: number[] = [];
+        play(toStreet(new Player()), STREET + 2000, [...acts, { does: () => {}, ms: 1 }], options, undefined, () => cursor.push(g.menu_cursor));
+        return cursor.slice(2, -1);
+    };
+    inStreet([click(FLEET)]);
+    const [first, second, last] = [0, 1, IN_FLEET - 1].map((n): Area => {
+        const { left, right, top, bottom } = g.menu_hit_rects(n);
+        return { left, right, top, bottom };
+    }) as [Area, Area, Area]; // of the menu Fleet, which has just been opened
+    assert.equal(second.top - first.bottom, 8);
+    const x = first.left + 8, nearFirst: Spot = [x, first.bottom + 3], nearSecond: Spot = [x, first.bottom + 4];
+    const acts = [click(FLEET), move(nearSecond), move(nearFirst), move([x, last.bottom + 1]), move([first.left - 2, nearSecond[1]]), move([x, second.bottom + 5])];
+    assert.deepEqual(cursors(acts, "hover_selects", "click_between_items"), [1, 0, 0, 0, 2]);
+    assert.deepEqual(cursors(acts, "hover_selects"), [0, 0, 0, 0, 0], "without it the space belongs to nobody");
+
+    const menus = (acts: readonly Act[], ...options: OptionId[]): string => inStreet([click(INFO), ...acts], ...options).at(-1)!.menu;
+    menus([]);
+    const { left, bottom } = g.menu_hit_rects(0), under: Spot = [left + 8, bottom + 2];
+    assert.equal(menus([click(under)], "click_between_items"), "1 items", "the first item: the list of those whom the hero can look at");
+    assert.equal(menus([click(under)]), `${IN_INFO} items`, "the original: nothing");
+});
+
+test("item_at: side by side as YES and NO, but not over a bar or between the places for going ashore", () => {
+    const rects = (...places: readonly (readonly [left: number, top: number, w: number, h: number])[]): number => {
+        places.forEach(([left, top, w, h], n) => set_hit_rect(n, left as s16, top as s16, w, h));
+        return places.length;
+    };
+    setOption("click_between_items", true);
+    const yesNo = rects([100, 200, 48, 20], [164, 200, 48, 20]) as s16;
+    const at = (count: s16, ...spots: readonly Spot[]): (number | undefined)[] => spots.map(([x, y]) => item_at(count, x as s16, y as s16));
+    assert.deepEqual(at(yesNo, [147, 210], [148, 210], [155, 210], [156, 210], [163, 210], [164, 210], [156, 221], [99, 210], [212, 210]), [0, 0, 0, 1, 1, 1, undefined, undefined, undefined]);
+    const bar = rects([100, 200, 16, 16], [188, 200, 16, 16]) as s16;
+    assert.deepEqual(at(bar, [120, 208], [186, 208]), [undefined, undefined]);
+    const shore = rects([200, 200, 32, 32], [264, 200, 32, 32]) as s16;
+    assert.deepEqual(at(shore, [233, 210], [262, 210]), [undefined, undefined]);
+    const rows = rects([100, 100, 80, 16], [100, 124, 80, 16], [100, 148, 80, 16]) as s16;
+    assert.deepEqual(at(rows, [110, 119], [110, 120], [110, 143], [110, 144], [110, 99], [110, 164]), [0, 1, 1, 2, undefined, undefined]);
+    setOption("click_between_items", false);
+    assert.deepEqual(at(rows, [110, 119], [110, 120], [110, 130]), [undefined, undefined, 1], "the original");
 });
 
 test("near a side of the port map the pointer is an arrow, and a click scrolls; one in the middle closes the map", () => {

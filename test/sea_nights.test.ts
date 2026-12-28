@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { g } from "../src/game/gen/globals.ts";
-import type { PersonId, ShipSlotId } from "../src/game/gen/ids.ts";
+import type { ItemId, PersonId, ShipSlotId } from "../src/game/gen/ids.ts";
 import { DISCOVERIES, FLEET_SHIPS, ID_NONE, MATES_MOST, PORTS } from "../src/game/gen/limits.ts";
 import { setGameListener } from "../src/game/machine/game_events.ts";
 import { host } from "../src/game/machine/host.ts";
@@ -12,9 +12,9 @@ import { setTextShown } from "../src/game/machine/text_trace.ts";
 import { Post } from "../src/game/main_exe/core/crew.ts";
 import { Ending } from "../src/game/main_exe/core/ending.ts";
 import { newgame_init } from "../src/game/main_exe/core/newgame.ts";
-import { discovery_ptr, person_ptr, port_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
+import { discovery_ptr, item_ptr, person_ptr, port_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../src/game/main_exe/core/tables.ts";
 import { opt, type OptionId, setOption } from "../src/game/main_exe/options.ts";
-import { item_use_balm } from "../src/game/main_exe/port/items.ts";
+import { item_use_balm, item_use_instrument } from "../src/game/main_exe/port/items.ts";
 import { sea_fog_effect, sea_storm_effect } from "../src/game/main_exe/sea/bad_weather.ts";
 import { sea_crew_check_game_over, sea_rats_check, sea_scurvy_daily } from "../src/game/main_exe/sea/illness.ts";
 import { sea_lookout_tick } from "../src/game/main_exe/sea/lookout.ts";
@@ -25,7 +25,7 @@ import { sea_storm_start } from "../src/game/main_exe/sea/weather.ts";
 import { startGame } from "./game-state.ts";
 import { Player } from "./typist.ts";
 
-const ENTER = 0x1C0D;
+const ENTER = 0x1C0D, ESC = 0x011B;
 const SHIP = 0x10, MIXED_FACE = 0xC000;
 const DROWNS: PersonId = 81, IN_A_STORY: PersonId = 85;
 const NAMES = ["Anna", "Bona", "Carla", "Dora"];
@@ -58,10 +58,10 @@ afterEach(() => {
     setTextShown(undefined);
 });
 
-/** What listeners are told meanwhile, and the texts that appear while somebody presses Enter. */
-function watch(run: () => void): { readonly told: object[]; readonly text: string } {
+/** What listeners are told meanwhile, and the texts that appear while somebody presses these keys, or Enter. */
+function watch(run: () => void, ...keys: number[]): { readonly told: object[]; readonly text: string } {
     const told: object[] = [], texts: string[] = [];
-    host.attach(new Player([ENTER, ENTER, ENTER, ENTER]));
+    host.attach(new Player(keys.length > 0 ? keys : [ENTER, ENTER, ENTER, ENTER]));
     setGameListener(({ time: _, ...event }) => told.push(event));
     setTextShown(({ text }) => texts.push(text));
     run();
@@ -136,6 +136,41 @@ test("events: rats, scurvy, and nobody is left", () => {
     assert.deepEqual(watch(sea_scurvy_daily).told, []);
     assert.match(watch(sea_crew_check_game_over).text, /lost our entire crew/);
     assert.equal(g.exit_code, Ending.crew_lost);
+});
+
+test("option trade_in_record: the record of a ship that has vanished is free again", () => {
+    const type_left = (): number => {
+        const before = ds.readCopy(0, 0xC000);
+        watch(() => sea_event_dispatch(SeaEvent.vanishing_ship));
+        const { type } = ship_ptr(3);
+        ds.write(0, before);
+        return type;
+    };
+    assert.equal(type_left(), 4);
+    setOption("trade_in_record", true);
+    assert.equal(type_left(), ID_NONE);
+});
+
+test("option instrument_without_mates: a hero without Celestial Navigation and without mates tries it himself", () => {
+    const [SEXTANT, NAVIGATOR]: readonly [ItemId, PersonId] = [21, DROWNS];
+    for (let i = 0; i < MATES_MOST; i++) {
+        g.set_mate_roster(i, ID_NONE);
+    }
+    g.hero.skills = 0;
+    person_ptr(NAVIGATOR).skills = 0x10;
+    g.set_list_result(0, NAVIGATOR); // from the last list
+    const measures = (...keys: number[]): string => {
+        g.rand_state = 4711;
+        return watch(() => item_use_instrument(item_ptr(SEXTANT)), ...keys).text;
+    };
+    const guess = /I'll just have to try it myself, then\./;
+    const [right, esc] = [measures(ENTER, ENTER, ENTER), measures(ENTER, ESC, ENTER, ENTER)];
+    assert.ok(!guess.test(right) && guess.test(esc), "Enter in an empty list is somebody who isn't there");
+    setOption("instrument_without_mates", true);
+    const alone = measures(ENTER, ENTER);
+    assert.ok(guess.test(alone) && !/Please select a mate/.test(alone), alone);
+    g.set_mate_roster(0, NAVIGATOR);
+    assert.match(measures(ENTER, ENTER, ENTER), /Please select a mate.*Dora/, "with mates as before");
 });
 
 test("events: something strange happens; a ship vanishes", () => {

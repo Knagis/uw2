@@ -85,6 +85,16 @@ export function withHeroAtHarbor(file: Uint8Array, slot: number, port: number, d
     return changed;
 }
 
+/** The hero of this saved game, Joao, wears a Sextant and knows Celestial Navigation (option `wheel_position`). */
+export function withSextant(file: Uint8Array, slot: number): Uint8Array {
+    const SEXTANT = 21, SPARE_AT = 6, SKILLS_AT = 0x28, CELESTIAL_NAVIGATION = 0x10;
+    const changed = Uint8Array.from(file);
+    write(changed, slot, G.inventory, SEXTANT);
+    write(changed, slot, G.snr_shared + SPARE_AT, SEXTANT);
+    write(changed, slot, PERSONS.base + SKILLS_AT, CELESTIAL_NAVIGATION);
+    return changed;
+}
+
 /** So many of these goods are on the first ship of this saved game, in the first of its places. */
 export function withGoods(file: Uint8Array, slot: number, goods: number, amount: number): Uint8Array {
     const changed = Uint8Array.from(file), AMOUNT_AT = 0x0C, GOODS_AT = 0x16;

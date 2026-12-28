@@ -13,6 +13,7 @@ import { ds, ram } from "../../machine/mem.ts";
 import { withBuffer } from "../../machine/stack.ts";
 import { plainText } from "../../machine/text_trace.ts";
 import { u16, type u32, u8 } from "../../x86/int.ts";
+import { merchants_given_up } from "../battle/given_up.ts";
 import { job_terms } from "../port/job_terms.ts";
 import { market_month } from "../port/market_month.ts";
 import { port_notes } from "../port/port_notes.ts";
@@ -94,6 +95,7 @@ export function game_init_runtime_state(): void {
     job_terms.forget();
     port_notes.forget();
     recent_jobs.forget();
+    merchants_given_up.forget();
     royal.forget();
 }
 

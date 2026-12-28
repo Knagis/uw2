@@ -15,6 +15,11 @@ export interface Area {
     readonly width: number;
     readonly height: number;
 }
+/** Rows of the picture above and below the game's own 400. They stay black, but for BELOW_WHEEL. */
+export const BLACK_ROWS = 40;
+/** Where option `wheel_position` writes the fleet's position: in the black rows, under the middle of the steering wheel. */
+export const BELOW_WHEEL: Area = { left: 504, top: HEIGHT - BLACK_ROWS + 8, width: 96, height: 16 };
+
 /** So many windows a picture can tell; more are never open at once at sea. */
 const MOST_WINDOWS = 15;
 const WINDOW_BYTES = (1 + MOST_WINDOWS) * 4;

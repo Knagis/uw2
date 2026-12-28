@@ -2,7 +2,7 @@
 // enemy's commander. g.battle_outcome says how it ended, see Outcome. After a defeat only the picture is shown; then the game is over (core/ending.ts).
 import { G, g } from "../../gen/globals.ts";
 import type { FleetId, PersonId } from "../../gen/ids.ts";
-import { BATTLE_SIDES, FLEET_SHIPS, ID_NONE, NATION_NONE, PERSONS } from "../../gen/limits.ts";
+import { BATTLE_SIDES, FLEET_PIRATE_FIRST, FLEET_SHIPS, FLEETS, ID_NONE, NATION_NONE, PERSONS } from "../../gen/limits.ts";
 import type { BattleSide, Person } from "../../gen/types.ts";
 import { rand_n, uint_min } from "../../kl/math.ts";
 import { snd_play_music, snd_set_music_repeat } from "../../kl/snd/music.ts";
@@ -12,6 +12,7 @@ import { crew_say_first_mate_first, Post } from "../core/crew.ts";
 import { Ending } from "../core/ending.ts";
 import { journal_add_entry, LogKind } from "../core/journal.ts";
 import { text_print_message } from "../core/messages.ts";
+import { locals } from "../core/resume.ts";
 import { fame_ptr, fleet_ptr, person_ptr, ship_slot_ptr, supply_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
 import { is_greeted } from "../port/building.ts";
@@ -29,6 +30,7 @@ import { FleetFlag, is_merchant, nation_of, Order } from "../world/fleets.ts";
 import { go_home } from "../world/orders.ts";
 import { battle_unhook_shimmer_fade_out } from "./box.ts";
 import { battle_diplomatic_class, battle_friendship_update, Privateer } from "./friendship.ts";
+import { merchants_given_up } from "./given_up.ts";
 import { captain_learns, LOYAL, sailor_dismiss } from "./officers.ts";
 import { battle_victory_loot } from "./spoils.ts";
 import { battle_hero_slot_index, is_good_outcome, is_heros, Outcome, ships_of } from "./units.ts";
@@ -145,9 +147,12 @@ function defeat(): void {
     g.exit_code = Ending.defeated;
 }
 
+/** A merchant who has given up before the first turn, "whatever you want". He keeps everything, and can be attacked again at once. */
+const has_given_up = (): boolean => g.battle_outcome === Outcome.enemy_left && locals.battle_base === -1;
+
 /**
  * The last picture of the battle and what it means: fame and spoils after a victory, captains who leave when the hero has fled, the end of the game after a defeat. `opponent`: who
- * commanded the enemy's fleet. A battle that a story has cancelled has no picture. @addr 0FC4:0885
+ * commanded the enemy's fleet. A battle that a story has cancelled has no picture. Option `merchant_gives_up_fame`: a merchant who gives up without a battle brings fame only once a month. @addr 0FC4:0885
  */
 export function battle_show_ending(opponent: PersonId): void {
     const enemy = person_ptr(opponent);
@@ -161,7 +166,9 @@ export function battle_show_ending(opponent: PersonId): void {
         case Outcome.enemy_left:
             journal_add_entry(LogKind.battle, enemy.fleet, WON, 0, 0);
             show_news(Picture.somebody_left, Say.enemy_left);
-            win_fame(enemy, 1);
+            if (!opt.merchant_gives_up_fame || !has_given_up() || merchants_given_up.gives_up(enemy.fleet)) {
+                win_fame(enemy, 1);
+            }
             break;
         case Outcome.nightfall:
             journal_add_entry(LogKind.battle, enemy.fleet, SUNSET, 0, 0);
@@ -247,6 +254,17 @@ function count_ships(base: s16): void {
 const AFTER_BATTLE = 0xA2; // for the stories: instead of a port
 const STORY_ENEMY = 60; // story variable: whom the hero fights against, set by battle_start
 
+/** The last part of Catalina's story ends the game after a battle whose enemy has lost his fleet, once she has fought against one of the pirates, whom it counts with this flag. */
+const FINALE = { section: 7, part: 7, has_met_pirate: 0x04 } as const;
+
+/** Option `catalina_ending_pirates`: before this battle she may have met the pirates, but only a battle against one of them ends her story. */
+function forget_pirates_met(fleet: FleetId): void {
+    const is_finale = g.hero_id === CATALINA && g.snr_hero.section === FINALE.section && g.snr_hero.subsection === FINALE.part;
+    if (is_finale && (fleet <= FLEET_PIRATE_FIRST || fleet >= FLEETS.count)) {
+        g.set_snr_hero_flags(0, u8(g.snr_hero_flags(0) & ~FINALE.has_met_pirate));
+    }
+}
+
 /** The enemy's commander says something, and the hero sails on. */
 function last_words(opponent: PersonId, fleet: FleetId): void {
     battle_talk_opponent(Panel.upper, person_ptr(opponent));
@@ -290,6 +308,9 @@ export function battle_end_sequence(exp_base: s16, opponent: PersonId): void {
     }
 
     snr_dispatch_shared(AFTER_BATTLE, u8(g.snr_shared_vars(STORY_ENEMY)));
+    if (opt.catalina_ending_pirates) {
+        forget_pirates_met(fleet);
+    }
     snr_dispatch_protagonist(AFTER_BATTLE, u8(g.snr_hero_vars(STORY_ENEMY)));
     const has_won: readonly u8[] = [Outcome.enemy_left, Outcome.victory, Outcome.duel_won];
     if (is_greeted() && has_won.includes(g.battle_outcome)) {
