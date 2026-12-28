@@ -6,8 +6,7 @@ You will need the original DOS game files. For years now, they have been availab
 sites - search for `Uncharted Waters 2 abandonware` and you should be able to find it.
 
 You will also need node.js 26+ (the game is purely in the browser, so node is only needed for building
-and the included server, which sets up some needed HTTP headers for the game to run and also automatically
-backs up your saved game from within the browser).
+and for the included server, which also automatically backs up your saved game from within the browser).
 
 ```bash
 npm install
@@ -19,8 +18,17 @@ npm run original -- ./path/to/uw2.zip
 npm run dev
 ```
 
-Open https://localhost:8080/ - it will show a certificate error - it is expected, the last command generates
+Open http://localhost:8080/ and play.
+
+To play from another device in your network, run `npm run dev -- --https` instead and open one of the
+addresses it prints. The browser will show a certificate error - it is expected, the command generates
 a self-signed local certificate.
+
+## Music
+
+By default you hear the original FM music. If you also have the CD soundtrack as MP3 files, add it with
+`npm run music -- ./path/to/soundtrack.zip` and it will play instead - you can switch back in the settings.
+There must be 18 files, with the track titles or numbers in their names.
 
 ## About
 
@@ -38,6 +46,9 @@ are bugs and should be fixed, and as a playtester.
 
 The port is fully compatible with the save games from the original. It can load any saved game from the
 original and any save game it produces can then be loaded in the original.
+
+When you download your saved games from the port, the file also includes your settings and controls, and
+uploading it brings them back. The original simply ignores that part.
 
 ## Fixes
 
@@ -88,6 +99,9 @@ Deserts are now much larger, matching their real world sizes. No more forested S
 And we have snow - not just the polar ice caps, the snow will actually cover the forests and grasslands on
 the map, depending on the day and month - and simulating real temperature in different places, not just hard
 coding latitude.
+
+Ships at sea can now point in all eight directions - mostly using the diagonal graphics the original game uses
+in battles.
 
 And there are clouds. Which are disabled by default, they are more questionable feature than the other changes
 but some might like it, you get at least some company in the long journeys over the ocean.
