@@ -4,7 +4,7 @@
 
 The current version of the game is available at <https://knagis.github.io/uw2/>. Note the saved games are
 persisted only in the browser you use to play - open Settings (F9 or the corner button in the UI) to
-download the file to your device. On phones, add the game to the home screen - that should make it the
+download the file to your device. On phones, add the game to the home screen - that should make the
 storage more reliable.
 
 ## How to run locally
@@ -209,10 +209,10 @@ The merchant fleets will pick more diverse destinations, the battle fleets will 
 the merchants or patrolling their ports, fighting others and pirates when they meet them on the sea.
 
 Pirates get extra love as well. In the original, only two pirate fleets actively do something. The rest just
-stay and drink. Now they are active. Primarily this means Tunis is much more dangerous. But Algiers become bit
-safer - beaten pirates don't just move there, they will keep raiding Caribbean merchants. On the bright side -
-they will now lie low for a couple of months after a successful raid. And the strongest ones from Tunis like
-to travel and raid even faraway shores.
+stay and drink. Now they are active. Primarily this means Tunis is much more dangerous for merchants. And the
+Caribbean isn't quiet any more. But Algiers become bit safer - beaten pirates don't just move there, they will
+keep raiding Caribbean merchants. On the bright side - they will now lie low for a couple of months after a
+successful raid. And the strongest ones from Tunis like to travel and raid even faraway shores.
 
 ## Dedications
 
