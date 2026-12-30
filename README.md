@@ -2,6 +2,13 @@
 
 ## How to run
 
+The current version of the game is available at <https://knagis.github.io/uw2/>. Note the saved games are
+persisted only in the browser you use to play - open Settings (F9 or the corner button in the UI) to
+download the file to your device. On phones, add the game to the home screen - that should make it the
+storage more reliable.
+
+## How to run locally
+
 You will need the original DOS game files. For years now, they have been available on various abandonware
 sites - search for `Uncharted Waters 2 abandonware` and you should be able to find it.
 
