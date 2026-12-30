@@ -6,14 +6,15 @@ import { text_put_space } from "../../kl/text/console.ts";
 import { s16, type u16, u8 } from "../../x86/int.ts";
 import { is_hidden } from "../core/hidden_ports.ts";
 import { agreed_part } from "../core/journal.ts";
-import { type OurText, text_print_ours, with_our_text } from "../core/our_texts.ts";
+import { type OurText, with_our_text } from "../core/our_texts.ts";
 import { port_economy_ptr, port_ptr, region_prices_ptr } from "../core/tables.ts";
 import { text_format_lat_long } from "../sea/position.ts";
-import { dialog_vendor_adds, dialog_vendor_adds_ours } from "../ui/talk.ts";
+import { dialog_vendor_adds_ours } from "../ui/talk.ts";
 import { NO_WAY, ways_to_ports } from "../world/sea_distance.ts";
 import { Job, job } from "./job.ts";
 import { SOLD_OUT } from "./market_buy.ts";
 import { market_goods_category } from "./market_prices.ts";
+import { VISITED } from "./port_advice.ts";
 import { goods_on_board } from "./ships.ts";
 
 /** So many cells of the chart a fleet makes in a day on a long voyage with an ordinary ship, all its stops included: 30 steps on the map of the world. */
@@ -39,11 +40,11 @@ export interface Seller {
     readonly price: u16;
 }
 
-/** The nearest port that sells these goods now and that the hero's story doesn't hide; the hero's own port first. `ways`: see ways_to_ports. */
-export function nearest_seller(goods: GoodsId, ways: readonly u16[]): Seller | undefined {
+/** The nearest port that sells these goods now and that the hero's story doesn't hide; the hero's own port first. `ways`: see ways_to_ports. `counts`: only these ports, and the hero's own. */
+export function nearest_seller(goods: GoodsId, ways: readonly u16[], counts: (port: PortId) => boolean = () => true): Seller | undefined {
     let nearest: Seller | undefined;
     for (let port: PortId = 0; port < PORT_SUPPLY_FIRST; port++) {
-        const price = is_hidden(port) ? undefined : base_price_in(port, goods), way = ways[port]!;
+        const price = is_hidden(port) || (port !== g.cur_port && !counts(port)) ? undefined : base_price_in(port, goods), way = ways[port]!;
         if (price !== undefined && way !== NO_WAY && (port === g.cur_port || !nearest || way < nearest.way)) {
             nearest = { port, way, price };
             if (port === g.cur_port) {
@@ -65,6 +66,7 @@ export const with_region_of = (port: PortId, use: (name: u16) => void): void => 
 const KNOWN = 0x10; // port_t.flags
 /** Has the hero seen the port? Else Auto Sail doesn't know it. */
 export const is_known = (port: PortId): boolean => (port_ptr(port).flags & KNOWN) !== 0;
+const has_been_in = (port: PortId): boolean => (port_ptr(port).flags & VISITED) !== 0;
 
 /** " 18@N 69@W.", after the port's name and "around". */
 export function text_put_position_of(port: PortId): void {
@@ -73,33 +75,28 @@ export function text_put_position_of(port: PortId): void {
     text_format_lat_long(s16(x), s16(y));
 }
 
-/** Within a week of sailing the keeper knows the port, farther away only the part of the world. */
+/** Within a week of sailing the keeper names a port, farther away only the part of the world. */
 const NEAR = 7 * CELLS_A_DAY;
 
 /**
- * Option `job_goods_hint`, after the keeper's greeting: if the hero has agreed to buy goods for the head trader or for his ruler, and hasn't got all of them on board, where they are sold. Nothing if
- * no port sells them now.
+ * Option `job_goods_hint`, after the keeper's greeting: if the hero has agreed to buy goods for the head trader or for his ruler, and hasn't got all of them on board, where they are sold. He only hears
+ * of ports in which he has been: so it's what he could have written down, and nothing that he has to find out himself. Nothing if no port sells them now.
  */
 export function says_where_job_goods_are(): void {
     const { chapter } = job, goods = u8(job.subject);
     if ((chapter !== Job.buy_goods && chapter !== Job.royal_trade) || g.snr_shared.subsection < agreed_part(chapter) || goods_on_board(goods) >= job.amount) {
         return;
     }
-    const seller = nearest_seller(goods, ways_to_ports()), goods_name = g.goods_names(goods);
+    const ways = ways_to_ports(), seller = nearest_seller(goods, ways), goods_name = g.goods_names(goods);
     if (!seller) {
         return;
     }
-    const { port, way } = seller, { name } = port_ptr(port);
-    if (port === g.cur_port) {
+    const visited = nearest_seller(goods, ways, has_been_in);
+    if (seller.port === g.cur_port) {
         dialog_vendor_adds_ours("hint_here", goods_name);
-    } else if (way > NEAR) {
-        with_region_of(port, (region) => dialog_vendor_adds_ours("hint_region", goods_name, region));
-    } else if (is_known(port)) {
-        dialog_vendor_adds_ours("hint_port", goods_name, name);
+    } else if (visited && visited.way <= NEAR) {
+        dialog_vendor_adds_ours("hint_port", goods_name, port_ptr(visited.port).name);
     } else {
-        dialog_vendor_adds(() => {
-            text_print_ours("hint_port_around", goods_name, name);
-            text_put_position_of(port);
-        });
+        with_region_of(seller.port, (region) => dialog_vendor_adds_ours("hint_region", goods_name, region));
     }
 }

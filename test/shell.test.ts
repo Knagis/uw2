@@ -397,7 +397,7 @@ test("the switches for all options of a kind: what is on, and all or nothing sta
     const atFirst = loadSettings(storage);
     assert.deepEqual(states(atFirst), { ...none, controls: true });
     assert.deepEqual(states({ ...atFirst, walkOn: false }), { ...none, controls: undefined }, "smooth walking belongs to the controls");
-    assert.deepEqual(states({ ...atFirst, options: ["detailed_land", "ship_directions"], walkOn: false }), { ...none, visuals: true });
+    assert.deepEqual(states({ ...atFirst, options: ["detailed_land", "ship_directions", "duel_hero_pictures"], walkOn: false }), { ...none, visuals: true });
     const blurred: Settings = { ...atFirst, smooth: true, clouds: true, pointerInPicture: true };
     assert.deepEqual(states(blurred), { ...none, controls: true }, "the rest of Visuals belongs to none");
     assert.deepEqual(states({ ...atFirst, options: ["auto_save"], walkOn: false }), none, "the automatic saves have a switch of their own only");

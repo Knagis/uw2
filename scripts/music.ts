@@ -4,6 +4,7 @@
 // There must be 18 MP3 files. Each is recognised by its name: the title of the track is in it, or it begins with the number of the track. If one can't be found, nothing is written.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { onlyArguments } from "./arguments.ts";
 import { contentsOf } from "./original.ts";
 
 export interface Track {
@@ -92,6 +93,7 @@ async function main(source: string | undefined): Promise<void> {
 }
 
 if (import.meta.main) {
+    onlyArguments([], 1);
     await main(process.argv[2]).catch((e: unknown) => {
         console.error(e instanceof Error ? e.message : e);
         process.exitCode = 1;

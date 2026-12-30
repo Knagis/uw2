@@ -20,6 +20,7 @@ import { ui_set_default_bar_colors } from "../src/game/main_exe/ui/bars.ts";
 import type { u16, u8 } from "../src/game/x86/int.ts";
 import { startGame } from "../test/game-state.ts";
 import { Player } from "../test/typist.ts";
+import { onlyArguments } from "./arguments.ts";
 import { png } from "./snow-map.ts";
 
 const FOG = 3, ENTER = 0x1C0D, VIEW = { x: 96, y: 48, w: 384, h: 384 }, WHOLE = { x: 0, y: GAME_Y, w: SCREEN_W, h: GAME_H };
@@ -122,6 +123,7 @@ function sheet(pictures: readonly Picture[], columns: number, scale: number): Pi
 }
 
 if (import.meta.main) {
+    onlyArguments(["--columns=", "--scale="], Infinity);
     const [file, ...rest] = process.argv.slice(2);
     const number = (name: string, usual: number): number => Number(rest.find((one) => one.startsWith(`--${name}=`))?.split("=")[1] ?? usual);
     const pictures = rest.filter((one) => !one.startsWith("--")).map((one) => {

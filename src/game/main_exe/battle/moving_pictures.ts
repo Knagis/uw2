@@ -11,7 +11,6 @@ import { host } from "../../machine/host.ts";
 import { sceneShown } from "../../machine/scene_trace.ts";
 import { imul16, irem16, mul16, s16, shl16, shr16, u16, u32, u8 } from "../../x86/int.ts";
 import { ldiv, uldiv } from "../../x86/longmath.ts";
-import { opt } from "../options.ts";
 import { restore_background, ui_save_background } from "../ui/window.ts";
 import { type BattleAction, battle_scene, type FlyingBall, in_battle } from "./battle_scene.ts";
 import { battle_hex_in_view, col_of, row_of } from "./hexes.ts";
@@ -159,7 +158,7 @@ function show_hits(target: BattleUnit, first: number, explodes: boolean, is_righ
 
 /**
  * Shows a volley of g.battle_cur_unit: the ball, if it or the target is in view, and then the hits, if the target is. Only then it draws random numbers: two, or three if guns that reach 4 hexes or
- * more fire as far as they can; they are the same random numbers that decide the next volley (option `cannon_rng_view`). The target may have lost its crew already, or be about to sink.
+ * more fire as far as they can; they are the same random numbers that decide the next volley, so that depends on where the player looks. The target may have lost its crew already, or be about to sink.
  * @addr 0000:CBB0
  */
 export function battle_anim_cannon_fire(target: BattleUnit): void {
@@ -169,11 +168,6 @@ export function battle_anim_cannon_fire(target: BattleUnit): void {
     }
     const is_farthest = attacker.gun_range >= FAR && u8(battle_unit_distance(attacker, target)) === attacker.gun_range;
     if (!is_in_view(target)) {
-        if (opt.cannon_rng_view) {
-            for (let i = 0; i < (is_farthest ? 3 : 2); i++) {
-                splashes_right();
-            }
-        }
         return;
     }
     sound_of_cannon();

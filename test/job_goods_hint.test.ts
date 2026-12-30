@@ -14,7 +14,7 @@ import { ways_to_ports } from "../src/game/main_exe/world/sea_distance.ts";
 import type { u16, u8 } from "../src/game/x86/int.ts";
 import { game, goods_called, goods_name, listen, move_to, options_off, port_called, port_name } from "./bot_game.ts";
 
-const KNOWN = 0x10, HIDDEN = 0x20; // port_t.flags
+const KNOWN = 0x10, HIDDEN = 0x20, VISITED = 0x40; // port_t.flags
 const LISBON: PortId = 0;
 afterEach(options_off);
 
@@ -39,15 +39,35 @@ function flag(port: string, bit: number, on: boolean): void {
 }
 const hint = (script: (h: Hands) => Script): Uint8Array => game(["job_goods_hint"], script);
 
-test("a port near by with the goods, with its position while the hero doesn't know it", () => {
+test("a port near by with the goods, if the hero has been there, or else only the part of the world", () => {
     hint(function* (h) {
         has_job("Silk Cloth");
-        flag("Pisa", KNOWN, true);
+        flag("Pisa", KNOWN | VISITED, true);
         assert.equal(yield* greeting(h), "Looking for Silk Cloth? You'll find some in Pisa.");
+        flag("Pisa", VISITED, false);
+        assert.equal(yield* greeting(h), "Looking for Silk Cloth? I've heard there is some in the Mediterranean.", "he has seen it, but he hasn't been there");
         flag("Pisa", KNOWN, false);
-        assert.match(yield* greeting(h), /^Looking for Silk Cloth\? You'll find some in Pisa, around 43 ?@ ?N 10 ?@ ?E ?\.$/);
+        assert.equal(yield* greeting(h), "Looking for Silk Cloth? I've heard there is some in the Mediterranean.");
         has_job("Carpet");
         assert.equal(yield* greeting(h), "Looking for Carpet? You can buy some right here.");
+    });
+});
+
+test("a nearer port in which he hasn't been doesn't take the place of one that he knows", () => {
+    hint(function* (h) {
+        const all = Array.from({ length: PORT_SUPPLY_FIRST }, (_, port) => port as PortId), ways = ways_to_ports();
+        const near_sellers = (goods: GoodsId): PortId[] => all.filter((port) => base_price_in(port, goods) !== undefined && ways[port]! <= 70).toSorted((a, b) => ways[a]! - ways[b]!);
+        const goods = Array.from({ length: GOODS_COUNT }, (_, id) => id as GoodsId).find((id) => {
+            const [first, second] = near_sellers(id);
+            return first !== undefined && second !== undefined && first !== g.cur_port && ways[first]! < ways[second]!;
+        })!;
+        const sellers = near_sellers(goods), name = goods_name(goods);
+        has_job(name);
+        all.forEach((port) => flag(port_name(port), VISITED, false));
+        flag(port_name(sellers[1]!), VISITED, true);
+        assert.equal(yield* greeting(h), `Looking for ${name}? You'll find some in ${port_name(sellers[1]!)}.`);
+        flag(port_name(sellers[0]!), VISITED, true);
+        assert.equal(yield* greeting(h), `Looking for ${name}? You'll find some in ${port_name(sellers[0]!)}.`);
     });
 });
 
@@ -62,6 +82,9 @@ test("farther than a week only the part of the world", () => {
 
 test("the port itself up to 70 cells of the chart, seven days", () => {
     hint(function* (h) {
+        for (let port: PortId = 0; port < PORT_SUPPLY_FIRST; port++) {
+            port_ptr(port).flags |= VISITED;
+        }
         const lisbon = g.cur_port, found: { from: PortId; goods: GoodsId; seller: PortId; way: number }[] = [];
         for (let from: PortId = 0; from < 42; from++) {
             move_to(from);

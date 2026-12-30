@@ -2,6 +2,16 @@
 
 The first checkpoint isn't listed.
 
+## 2026-12-30 (2)
+
+- **What each option does:** `docs/` describes every fix, convenience and balance change with its numbers and examples, and has maps of the world in January and July.
+- **Livelier seas** (Balance): pirates with much better ships than yours now hunt you sometimes, not never.
+- **Losing half your fame** is a convenience now, not a fix. If you had it on, it stays on.
+- **Heroes look like themselves in duels** is part of "Visual flourish" now, not a convenience.
+- **Where to buy the goods for a job:** a Market only names ports that you have visited, otherwise the region.
+- **Where Cinnamon and Ivory are sold:** a waitress names the region, and the port only if it is in her own region.
+- **2 fixes are gone:** "Volleys that nobody sees" made no difference that anyone could notice, and in "How many ships are captured" the original was right.
+
 ## 2026-12-30
 
 - **Livelier seas** (Balance): around 50 computer fleets at sea instead of 18, and they really sail instead of jumping once a day. Merchants trade with the Caribbean and India, many with an escort. War fleets patrol and go after pirates. Pirates hunt around their home ports, lie low after a robbery, and sometimes raid far away.

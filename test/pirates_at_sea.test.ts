@@ -265,7 +265,8 @@ test("without a title the hero is nobody's prey; with one a pirate goes after hi
     assert.equal(goes_after_hero(2, GALLEON), 200);
     const sloop = goes_after_hero(2, SLOOP); // one or two steps lower
     assert.ok(sloop > 25 && sloop < 80, `${sloop} of 200`);
-    assert.equal(goes_after_hero(2, BRIGANTINE), 0);
+    const brigantine = goes_after_hero(2, BRIGANTINE); // two steps lower
+    assert.ok(brigantine > 5 && brigantine < 40 && brigantine < sloop, `${brigantine} of 200`);
     const nao = goes_after_hero(2, 8); // less than one step lower
     assert.ok(nao > 70 && nao < 130, `${nao} of 200`);
 });

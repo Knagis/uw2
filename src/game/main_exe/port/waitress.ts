@@ -3,7 +3,7 @@
 //
 // The game has some other rules for a heroine, but it has none: nobody is marked as a woman, not even Catalina (port.md section 5).
 import { G, g } from "../../gen/globals.ts";
-import type { DiscoveryId, ItemId, NationId, PortId, WaitressId } from "../../gen/ids.ts";
+import type { DiscoveryId, ItemId, MarketRegionId, NationId, PortId, WaitressId } from "../../gen/ids.ts";
 import {
     DISCOVERIES, FLEETS_PER_NATION, ID_NONE, INVENTORY_SIZE, ITEM_TREASURE_COUNT, MARKET_PLACES, NATION_NONE, NATIONS, PORT_SUPPLY_FIRST, REGION_PRICES, WAITRESSES,
 } from "../../gen/limits.ts";
@@ -371,44 +371,58 @@ function tell_region_of(id: PortId): void {
     }
 }
 
+/** The first of these ports that is known for the goods and sells them now, of all or of one region. */
+function port_known_for(goods: u16, first: PortId, end: PortId, region?: MarketRegionId): PortId | undefined {
+    for (let port = first; port < end; port++) {
+        const { specialty, specialty_need, commerce, price_zone } = port_economy_ptr(port);
+        if (specialty === goods && 10 * specialty_need <= s16(commerce) && !is_unmentioned(port) && (region === undefined || price_zone === region)) {
+            return port;
+        }
+    }
+    return undefined;
+}
+
+/** The first region where the goods are sold, if the Economy of a port is high enough. */
+function region_that_sells(goods: u16): MarketRegionId | undefined {
+    for (let region: MarketRegionId = 0; region < REGION_PRICES.count; region++) {
+        const prices = region_prices_ptr(region);
+        for (let place = 0; place < MARKET_PLACES; place++) {
+            if (prices.goods(place) === goods) {
+                return region;
+            }
+        }
+    }
+    return undefined;
+}
+
 /**
- * Goods to buy: a port that is known for them, or else a region that sells them. Cinnamon, Nutmeg, Tobacco, Ivory and some others are only the specialty of ports farther away, so she never knows: option
- * `waitress_far_goods`.
+ * Goods to buy: a port that is known for them, or else a region that sells them. Cinnamon, Nutmeg, Tobacco, Ivory and some others are only the specialty of ports farther away, so she never knows, not
+ * even in such a port. Option `waitress_far_goods`: she thinks of her own port first; and if she knows nothing else, she names a port of her own region, or the region of any port.
  */
 function tell_where_sold(goods: u16): void {
+    const fixed = opt.waitress_far_goods, here = g.cur_port;
     if (!has_heard()) {
         says(399);
         return;
     }
-    const known_for_them = (first: PortId, end: PortId): boolean => {
-        for (let port = first; port < end; port++) {
-            const { specialty, specialty_need, commerce } = port_economy_ptr(port);
-            if (specialty === goods && 10 * specialty_need <= s16(commerce) && !is_unmentioned(port)) {
-                says(400, g.goods_names(goods), port_ptr(port).name);
-                return true;
-            }
-        }
-        return false;
-    };
-    if (known_for_them(0, PORTS_SHE_KNOWS)) {
-        return;
+    let port = (fixed ? port_known_for(goods, here, u8(here + 1)) : undefined) ?? port_known_for(goods, 0, PORTS_SHE_KNOWS);
+    let region = region_that_sells(goods);
+    if (fixed && port === undefined && region === undefined) {
+        port = port_known_for(goods, PORTS_SHE_KNOWS, PORT_SUPPLY_FIRST, port_economy_ptr(here).price_zone);
+        const anywhere = port_known_for(goods, PORTS_SHE_KNOWS, PORT_SUPPLY_FIRST);
+        region = anywhere === undefined ? undefined : port_economy_ptr(anywhere).price_zone;
     }
-    for (let region = 0; region < REGION_PRICES.count; region++) {
-        const prices = region_prices_ptr(region);
-        for (let place = 0; place < MARKET_PLACES; place++) {
-            if (prices.goods(place) === goods) {
-                ui_talk_message(202, g.goods_names(goods));
-                text_put_space();
-                text_print_message(203);
-                text_put_space();
-                text_print_message(u16(FIRST_REGION + region));
-                text_puts(G.str_job_goods_end);
-                ui_wait_key_caret();
-                return;
-            }
-        }
-    }
-    if (!opt.waitress_far_goods || !known_for_them(PORTS_SHE_KNOWS, PORT_SUPPLY_FIRST)) {
+    if (port !== undefined) {
+        says(400, g.goods_names(goods), port_ptr(port).name);
+    } else if (region !== undefined) {
+        ui_talk_message(202, g.goods_names(goods));
+        text_put_space();
+        text_print_message(203);
+        text_put_space();
+        text_print_message(u16(FIRST_REGION + region));
+        text_puts(G.str_job_goods_end);
+        ui_wait_key_caret();
+    } else {
         says(399);
     }
 }

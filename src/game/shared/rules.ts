@@ -242,7 +242,7 @@ export const PIRATES = { waters: 80, calls: 5, stays_in: 2, hears: 30, gives_up_
 /** So many days a pirate lies in port after he has robbed a merchant or the hero, or was beaten. */
 export const LIES_LOW: u8 = 60;
 /** A pirate wants bigger prey than himself: so many times in a hundred he goes after a hero whose ships are on average on the same step of the war track (SHIPS) or a higher one, less than one step lower, less than two, and more. */
-export const HERO_AS_PREY: readonly u8[] = [100, 50, 25, 0];
+export const HERO_AS_PREY: readonly u8[] = [100, 50, 25, 10];
 /**
  * These two pirates by turns sail to a port in one of these parts of the world (port_economy_t.region): West Africa, East Africa, the Middle East, India, Southeast Asia, the Far East. Who has found nobody in so many
  * `days` sails home. Few fleets come there, so he hunts farther around that port than at home, and hears of prey from farther away.

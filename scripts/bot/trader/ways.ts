@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { PortId } from "../../../src/game/gen/ids.ts";
 import { PORTS } from "../../../src/game/gen/limits.ts";
+import { onlyArguments } from "../../arguments.ts";
 import { gameFile } from "../../../test/dos-state.ts";
 import { play, type Script } from "../game.ts";
 import { Hands } from "../hands.ts";
@@ -127,6 +128,7 @@ export const rough_waters = (): Uint8Array => waters_with([STORM, CALM]);
 export const stormy_waters = (): Uint8Array => waters_with([STORM]);
 
 if (import.meta.main) {
+    onlyArguments([]);
     const h = new Hands(function* () {});
     play(readFileSync(START), (function* (): Script {
         yield* h.load(); // the tables of the ports are there only in a game

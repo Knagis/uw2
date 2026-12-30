@@ -1,6 +1,6 @@
 # Working on this port
 
-This folder is a copy: the work happens in another repo, and each checkpoint from there replaces `src/`, `scripts/`, `test/` and the configuration.
+This folder is a copy: the work happens in another repo, and each checkpoint from there replaces `src/`, `scripts/`, `test/`, `docs/` and the configuration.
 Changes made only here are lost with the next one.
 
 ## Commands
@@ -22,6 +22,7 @@ Changes made only here are lost with the next one.
 - `src/game/` is the game, translated function by function from `MAIN.EXE`, `OPEN.EXE` and `END.EXE`. `@addr` names the original's place. It runs in a Worker and
   keeps the original's names, integer sizes and bugs.
 - **It plays exactly like the original as long as no option is on.** Every fix and every other change is an option, off by default, in `src/game/main_exe/options.ts`.
+- `docs/` says what each option changes, for those who play, and has two maps of the world with "Detailed land", in January and in July.
 - `src/shell/` is the page around it, `src/audio/` the sound, `src/inspector/` a panel that shows the game's memory (F8), `scripts/bot/` a trader who plays by himself.
 - Node runs the TypeScript files directly: only syntax that can be erased, and imports with `.ts`.
-- Comments that name the "decomp repo", files in `docs/` or scripts that aren't here mean private notes and tools.
+- Comments that name the "decomp repo", files in `docs/port/` or `docs/re/`, or scripts that aren't here mean private notes and tools.

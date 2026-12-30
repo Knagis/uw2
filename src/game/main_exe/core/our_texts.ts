@@ -40,12 +40,11 @@ export const OUR_TEXTS = {
     /** No Market that the hero knows has any gold left for these goods. */
     advice_none: "I don't know any port that would pay for %s now.",
     /**
-     * Option `job_goods_hint`, said in the Market after the greeting while the hero has to bring goods: the goods, and the port that sells them. With `_around` the port's position follows, as message
-     * 600 is followed by it; the last one takes a part of the world, one of `region_...`.
+     * Option `job_goods_hint`, said in the Market after the greeting while the hero has to bring goods: the goods, and the port that sells them; the last one takes a
+     * part of the world, one of `region_...`.
      */
     hint_here: "Looking for %s? You can buy some right here.",
     hint_port: "Looking for %s? You'll find some in %s.",
-    hint_port_around: "Looking for %s? You'll find some in %s, around",
     hint_region: "Looking for %s? I've heard there is some in %s.",
     /** The parts of the world in which Markets have the same goods, messages 385 to 397, as they are in a sentence. */
     region_iberia: "Iberia",

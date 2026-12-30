@@ -6,6 +6,7 @@ import type { GoodsId, PortId } from "../../src/game/gen/ids.ts";
 import { setGameListener } from "../../src/game/machine/game_events.ts";
 import { Building } from "../../src/game/main_exe/port/town.ts";
 import type { u32 } from "../../src/game/x86/int.ts";
+import { onlyArguments } from "../arguments.ts";
 import { assign, recruit } from "./crew.ts";
 import { active_ships } from "./fleet.ts";
 import { type How, play, type Script } from "./game.ts";
@@ -121,6 +122,7 @@ export function run(months: number, seed?: number, how?: How): Run {
 }
 
 if (import.meta.main) {
+    onlyArguments(["blind"], 2);
     const [months = 6, seed] = process.argv.slice(2).map(Number).filter((n) => !Number.isNaN(n));
     const began = performance.now(), { months: all, events, ending } = run(months, seed, { blind: process.argv.includes("blind") });
     for (const { name, gold, stops, days_at_sea, took } of all) {

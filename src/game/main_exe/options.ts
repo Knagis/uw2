@@ -220,8 +220,10 @@ export const opt = {
     /**
      * **Bug fix: goods that no waitress has heard of.**
      * - Off (original): a waitress knows the specialties of the ports in Europe and around the Mediterranean, and what the Markets of a region sell. Cinnamon, Nutmeg, Tobacco and Ivory, about which a
-     *   Guild or a ruler can ask, are only the specialties of ports farther away: "Sorry, I don't know."
-     * - On: if she finds nothing else, she names such a port, too. With `hidden_ports_unmentioned` never one that your story hides.
+     *   Guild or a ruler can ask, are only the specialties of ports farther away: "Sorry, I don't know." The waitresses of Malacca, Banda, Havana, San Jorge and Sofala say so about what their own
+     *   Market sells.
+     * - On: she names her own port first, if it's known for the goods. If she finds nothing else, she names a port in her own region, or else the region where such a port is.
+     *   With `hidden_ports_unmentioned` never because of a port that your story hides.
      * - Side effects: none.
      * - Takes effect: the next time that you ask her.
      */
@@ -580,9 +582,10 @@ export const opt = {
         return on.has("snr_e9_flag_clear");
     },
     /**
-     * **Bug fix: no fame is lost without a warning, and never the adventure fame.**
+     * **Convenience: half of the fame is never lost without a warning, and the adventure fame not at all.**
      * - Off (original): who refuses a mission of his ruler, or gives one up, loses half of his fame of all three kinds; so does Ernst when Mercator finds that he has signed with another cartographer, and
-     *   Pietro when the Duchess finds that he has signed with another collector. Nobody tells the player before. A game has about 48,600 points of adventure fame in all, and stories want up to 40,000.
+     *   Pietro when the Duchess finds that he has signed with another collector. Nobody tells the player before. A game has about 48,600 points of adventure fame in all, and the last
+     *   chapters of Joao, Ernst and Pietro want 40,000: with more than about 17,000 points, losing half of them once can lock the player out of the rest of the story.
      * - On: the adventure fame stays. The first mate says what would be left of the trade and piracy fame, and asks YES or NO: after a mission is refused, after one is given up, and before the other
      *   contract is signed. After NO the ruler asks again whether the hero takes the mission; a mission goes on; the contract isn't signed. With less than 1,000 of both kinds nobody asks.
      * - Side effects: none. A mate with a random face, for a hero without any, takes random numbers.
@@ -836,7 +839,7 @@ export const opt = {
         return on.has("panel_shows_ship");
     },
     /**
-     * **Convenience: the heroes' own pictures in a duel.**
+     * **Picture: the heroes' own pictures in a duel.**
      * - Off (original): every opponent in a duel is drawn as the same captain (IAE1.LZW), also one of the six heroes, e.g. Catalina when Joao boards her flagship. Only the
      *   player's hero has pictures of his own (IAP1 to IAP6.LZW).
      * - On: an opponent who is one of the other five heroes is drawn with his or her own pictures, turned round to face the hero; the sword is then in the other hand. In every duel:
@@ -930,8 +933,7 @@ export const opt = {
      * **Convenience: a Market tells where to buy what a job asks for.**
      * - Off (original): the head trader only names the goods. In the Pub, a waitress may know something about them.
      * - On: while the hero has agreed to buy goods for the Guild's head trader or for his ruler, and hasn't got all of them on board, the keeper of any Market says after the greeting that they are for
-     *   sale there, or names the nearest port that sells them now, if it's at most a week away; with its position if the hero hasn't seen it yet. Else he only knows the part of the world. He never
-     *   names a port that the hero's story hides.
+     *   sale there, or names the nearest port that sells them now, if the hero has been there and it's at most a week away. Else he only knows the part of the world.
      * - Side effects: none.
      * - Takes effect: with the next visit to a Market.
      */
@@ -1013,7 +1015,7 @@ export const opt = {
      *   (`RICH_GOLD`, `RICH_GOODS`). One or two patrol in front of the nation's ports and help merchants who are hunted, the others hunt as the nation's policy says. Any war fleet goes after a pirate whom it sees
      *   near by, and mostly doesn't catch him (`CHASE`). After some trades or won battles one ship of a fleet gets a step better (`BETTER_SHIP`, `WAYS_UP`).
      *   **The pirates have a home port each** (`PIRATE_HOMES`). They hunt merchants, and a hero with a title, in the waters around it (`PIRATES`), and let them go outside. Nobody hunts a hero without a title, and pirates with
-     *   much better ships than his seldom or never do (`HERO_AS_PREY`). One of the two of Algiers at a time also follows him anywhere, as in the original. A pirate who sees stronger war fleets flees and has lost his prey.
+     *   much better ships than his seldom do (`HERO_AS_PREY`). One of the two of Algiers at a time also follows him anywhere, as in the original. A pirate who sees stronger war fleets flees and has lost his prey.
      *   After a robbery or a defeat he stays in port for `LIES_LOW` days (60). A robbed merchant loses a fifth of his gold and goods. Two of Tunis take turns to raid a part of the world without pirates (`RAIDS`).
      * - Side effects: other random numbers come up. Fleets of a story, and whoever the Guild or the ruler wants beaten, go on as in the original. Only a part of what the merchants do counts for a port
      *   (`MERCHANTS_COUNT_IN`) and of the battles for the friendship between two nations (`BATTLES_COUNT_IN`), those with pirates not at all, so that both change about as fast as in the original.
@@ -1410,17 +1412,7 @@ export const opt = {
         return on.has("permit_as_marque");
     },
     /**
-     * **Bug fix: volleys that nobody sees.**
-     * - Off (original): the picture of a volley takes two or three random numbers, but only if the ship that is hit is on the screen. So which part of the map you see has an influence on the next hits.
-     * - On: every volley takes them.
-     * - Side effects: the random numbers are others after a volley outside of the view.
-     * - Takes effect: at once.
-     */
-    get cannon_rng_view(): boolean {
-        return on.has("cannon_rng_view");
-    },
-    /**
-     * **Bug fix: who is beaten by a duel.**
+     * **Bug fix: a duel that beats your ally.**
      * - Off (original): when you win a duel against the enemy's commodore, every other fleet in the battle is gone as well: that of the commodore who helped him, and also that of the one who helped you.
      * - On: only the fleet of the one whom you have beaten. The others lose theirs if their flagships are lost, as after other battles.
      * - Side effects: the random numbers are others after such a battle.
@@ -1558,16 +1550,6 @@ export const opt = {
      */
     get surrender_share(): boolean {
         return on.has("surrender_share");
-    },
-    /**
-     * **Bug fix: how many ships are captured.**
-     * - Off (original): after a victory "We captured 3 enemy ships! We can add 2 of them to our fleet." says 3 again when one of them has joined your fleet.
-     * - On: it says how many are left.
-     * - Side effects: none.
-     * - Takes effect: the next time the message appears.
-     */
-    get captured_count(): boolean {
-        return on.has("captured_count");
     },
     /**
      * **Bug fix: capturing ships that have escaped.**
@@ -2243,7 +2225,7 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
     waitress_far_goods: {
         title: "Where Cinnamon and Ivory are sold",
         off: "No waitress ever knows where you can buy Cinnamon, Nutmeg, Tobacco or Ivory for a job.",
-        on: "She names a port.",
+        on: "She names the region, or the port if it is in her own region.",
     },
     text_first_letter: {
         title: "Missing first letters",
@@ -2399,9 +2381,10 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
         on: "Stories forget nothing.",
     },
     halved_fame: {
-        title: "A warning before you lose half your fame",
+        title: "Losing half your fame",
         off: "Refusing a mission, giving it up or breaking a contract costs half of all your fame, without a warning.",
-        on: "You are asked first, and adventure fame is never taken.",
+        on: "You are asked first. Adventure fame is never taken: with too little of it your story can't go on.",
+        kind: "convenience",
     },
     snr_e7_negative_gold: {
         title: "Negative amounts of gold in stories",
@@ -2527,12 +2510,6 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
         on: "You see the ship that you command or aim at.",
         kind: "convenience",
     },
-    duel_hero_pictures: {
-        title: "Heroes look like themselves in duels",
-        off: "Every opponent looks like the same captain.",
-        on: "Catalina looks like Catalina.",
-        kind: "convenience",
-    },
     detailed_land: {
         title: "Detailed land",
         on: "More accurate deserts. Mixes forests with random grasslands. Adds snow during the winter months.",
@@ -2541,6 +2518,11 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
     ship_directions: {
         title: "Ships in eight directions",
         on: "At sea, ships on a diagonal course are drawn like that, and no longer turn back and forth on the way to a destination.",
+        kind: "picture",
+    },
+    duel_hero_pictures: {
+        title: "Heroes look like themselves in duels",
+        on: "Catalina looks like Catalina, not like every other captain.",
         kind: "picture",
     },
     wheel_position: {
@@ -2570,7 +2552,7 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
     job_goods_hint: {
         title: "Where to buy the goods for a job",
         off: "You have to know, or to ask a waitress.",
-        on: "Any Market tells you which port near by sells them, or at least in what part of the world to look.",
+        on: "Any Market reminds you which port near by sells them, if you have been there, or else in what part of the world to look.",
         kind: "convenience",
     },
     charting_needs_cartography: {
@@ -2743,15 +2725,10 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
         off: "After a battle Portugal's permit counts as a letter of marque.",
         on: "It doesn't.",
     },
-    cannon_rng_view: {
-        title: "Volleys that nobody sees",
-        off: "Which part of the map you look at changes how the battle goes on.",
-        on: "It makes no difference.",
-    },
     duel_beats_all: {
-        title: "Whom a duel beats",
-        off: "Every other fleet in the battle, even the one that helps you.",
-        on: "Only that commodore's fleet.",
+        title: "A duel that beats your ally",
+        off: "When you win the battle by a duel, every other fleet in it is gone, even your ally's.",
+        on: "Only the fleet of the commodore you have beaten.",
     },
     duel_armour_wrap: {
         title: "Heavy armour in duels",
@@ -2812,11 +2789,6 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
         title: "Surrender to a war fleet",
         off: "They say two thirds of your gold and cargo, but take one.",
         on: "They take two.",
-    },
-    captured_count: {
-        title: "How many ships are captured",
-        off: "After each ship that you take you hear the same number again.",
-        on: "You hear how many are left.",
     },
     escaped_not_captured: {
         title: "Capturing ships that have escaped",
@@ -3099,7 +3071,7 @@ export const FIX_GROUPS: readonly FixGroup[] = [
     {
         title: "Battles and duels",
         main: ["plan_changes_orders", "combat_share", "escaped_not_captured", "merchant_gives_up_fame", "duel_armour_wrap", "crewless_flagship", "duel_helper_free", "duel_beats_all", "surrender_share", "pirate_shot_setup", "flee_right_edge", "permit_as_marque"],
-        small: ["course_step_back", "order_lost_ship", "boarder_without_crew", "duel_armour_sum", "captured_count", "cannon_rng_view", "dbcs_colon"],
+        small: ["course_step_back", "order_lost_ship", "boarder_without_crew", "duel_armour_sum", "dbcs_colon"],
     },
     {
         title: "Nations, pirates and other fleets",
@@ -3108,7 +3080,7 @@ export const FIX_GROUPS: readonly FixGroup[] = [
     },
     {
         title: "People and stories",
-        main: ["halved_fame", "story_gifts", "debtor_named_first", "snr_e9_flag_clear", "hidden_ports_unmentioned", "rumor_villages", "rumor_fake_kept", "treat_rumor_wrap", "false_rumor_south", "january_jobs", "jobs_while_ruler_waits", "discovery_mission_left", "treasure_search_ends"],
+        main: ["story_gifts", "debtor_named_first", "snr_e9_flag_clear", "hidden_ports_unmentioned", "rumor_villages", "rumor_fake_kept", "treat_rumor_wrap", "false_rumor_south", "january_jobs", "jobs_while_ruler_waits", "discovery_mission_left", "treasure_search_ends"],
         small: ["own_story_first", "duchess_gold", "catalina_ending_pirates", "story_opens_palace", "item_shop_night_greeting", "waitress_far_goods", "treasure_map_once", "job_person_exists", "waitress_job_texts", "fortune_duke_rank", "snr_e7_negative_gold", "book_page_wait"],
     },
     {
@@ -3128,11 +3100,11 @@ export interface ConvenienceGroup {
 export const CONVENIENCE_GROUPS: readonly ConvenienceGroup[] = [
     { title: "Number pad", options: ["number_pad_enter", "pad_present_amount", "pad_bookkeeper_offer", "pad_last_bet"] },
     { title: "Menus and lists", options: ["menus_remember", "items_sorted"] },
-    { title: "Trade and jobs", options: ["market_rate_one_page", "bookkeeper_two_ports", "job_goods_hint", "journal_jobs"] },
+    { title: "Trade and jobs", options: ["market_rate_one_page", "bookkeeper_two_ports", "job_goods_hint", "journal_jobs", "halved_fame"] },
     { title: "Ships and mates", options: ["figurehead_question", "captains_without_jobs", "lookouts_shown_red"] },
     { title: "Sailing and maps", options: ["auto_sail_by_name", "village_destination", "chart_port_names", "map_scroll", "wheel_position"] },
     { title: "Discoveries", options: ["search_shows_found", "charted_share"] },
-    { title: "Battles and duels", options: ["quick_battles", "escape_without_fighters", "panel_shows_ship", "enemy_number_colors", "duel_hero_pictures"] },
+    { title: "Battles and duels", options: ["quick_battles", "escape_without_fighters", "panel_shows_ship", "enemy_number_colors"] },
 ];
 
 /**

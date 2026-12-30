@@ -236,7 +236,7 @@ function take_ships(ships: readonly ShipSlot[]): void {
     let can_take = u8(uint_min(free_places, uint_min(fleet_list_free_mates(), u16(ships.length))));
     let left = ships;
     while (can_take !== 0) {
-        say_captured(u16(opt.captured_count ? left.length : ships.length), can_take);
+        say_captured(u16(ships.length), can_take);
         const captain = new_captain(fleet_list_free_mates());
         fill_list(left.map((slot) => slot.ship));
         const ship = choose_ship(left);

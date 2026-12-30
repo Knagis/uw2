@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { g } from "../../src/game/gen/globals.ts";
 import { Building } from "../../src/game/main_exe/port/town.ts";
 import { fleet_count_active_ships } from "../../src/game/main_exe/port/ships.ts";
+import { onlyArguments } from "../arguments.ts";
 import { Keys, Stuck } from "./device.ts";
 import { play, savesNow, type Script } from "./game.ts";
 import { Hands, save } from "./hands.ts";
@@ -63,6 +64,7 @@ export function make_start(): { readonly saves: Uint8Array; readonly seconds: nu
 }
 
 if (import.meta.main) {
+    onlyArguments([]);
     const { saves, seconds } = make_start();
     mkdirSync(resolve(START, ".."), { recursive: true });
     writeFileSync(START, saves);

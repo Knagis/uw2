@@ -153,14 +153,10 @@ test("who speaks at the end is known", () => {
     watch(snr_panels_close_all);
 });
 
-test("option captured_count: how many ships are left", () => {
+test("the message names all captured ships each time, also after the player has taken some", () => {
     const capture = (): string => watch(() => battle_capture_ships(enemy), ...TAKES_ONE, ...TAKES_ONE, ...ENOUGH, ...LEAVES_THE_GOODS).text;
     const counts = (text: string): (string | undefined)[] => [...text.matchAll(/captured\s+(\d+)\s+enemy/g)].map(([, n]) => n);
-    const again = ds.readCopy(0, 0xC000);
     assert.deepEqual(counts(capture()), ["3", "3", "3"]);
-    ds.write(0, again);
-    setOption("captured_count", true);
-    assert.deepEqual(counts(capture()), ["3", "2", "1"]);
 });
 
 test("option escaped_not_captured: a ship that has left the battle can't be taken", () => {

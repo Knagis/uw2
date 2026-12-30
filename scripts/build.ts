@@ -10,9 +10,11 @@ import type { Stats } from "webpack";
 import config from "../webpack.config.ts";
 import { SAVE_FILE } from "../src/game/shared/save_file.ts";
 import { GAME_FILES } from "../src/shell/manifest.ts";
+import { onlyArguments } from "./arguments.ts";
 import { missingTracksIn, TRACKS } from "./music.ts";
 import { serve, serveEverywhere } from "./serve.ts";
 
+onlyArguments(["--watch", "--serve", "--https"]);
 const watch = process.argv.includes("--watch");
 const compiler = webpack({ ...config, mode: watch ? "development" : "production" });
 

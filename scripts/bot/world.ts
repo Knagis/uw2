@@ -10,6 +10,7 @@ import { ds, ram } from "../../src/game/machine/mem.ts";
 import { port_ptr } from "../../src/game/main_exe/core/tables.ts";
 import { BLOCK, PART_COLUMNS, PART_ROWS, worldmap_build_window, worldmap_load_part } from "../../src/game/main_exe/sea/world_map.ts";
 import type { u16, u8 } from "../../src/game/x86/int.ts";
+import { onlyArguments } from "../arguments.ts";
 import { play, type Script } from "./game.ts";
 import { Hands } from "./hands.ts";
 
@@ -132,6 +133,7 @@ export function distance(from: PortId, to: PortId): number | undefined {
 }
 
 if (import.meta.main) {
+    onlyArguments([]);
     const packed = gzipSync(make_sea(), { level: 9 });
     writeFileSync(SEA, packed);
     console.log(`${SEA}: ${packed.length} bytes`);

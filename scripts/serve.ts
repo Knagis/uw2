@@ -9,6 +9,7 @@ import { extname, join, posix, resolve } from "node:path";
 import { SAVE_FILE } from "../src/game/shared/save_file.ts";
 import { ISOLATING } from "../src/shell/isolating_headers.ts";
 import { KEEPS_SAVES } from "../src/shell/server_saves.ts";
+import { onlyArguments } from "./arguments.ts";
 import { certificate } from "./certificate.ts";
 import { SavesFolder } from "./saves.ts";
 
@@ -147,5 +148,6 @@ export async function serveEverywhere(root: string, { port = defaultPort(), ...o
 }
 
 if (import.meta.main) {
+    onlyArguments([]);
     serve(resolve(import.meta.dirname, "../dist"));
 }

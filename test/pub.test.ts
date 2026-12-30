@@ -268,7 +268,13 @@ test("option: the map of a treasure that the hero has dug up isn't sold again", 
     assert.deepEqual(without_and_with("treasure_map_once", all), [[true, false, true, true], [true, false, true, false]], "a map that he has lost he can buy again");
 });
 
-test("option: a waitress names a port for the goods that only ports overseas are known for", () => {
+/** What a waitress says about where these goods are sold: in a port or in a region. */
+const place_named = (goods: number): string | undefined => {
+    have_job(Job.buy_goods, 0, goods);
+    return /sold in\s+(.*?)\s*\./.exec(texts([ENTER], waitress_job_info).join(""))?.[1];
+};
+
+test("option waitress_far_goods: in Europe a waitress names the region of the goods that only ports overseas are known for", () => {
     game_load_world_data();
     [g.hero.charm, g.pub_attendant.affection] = [100, 100];
     /** All goods about which a Guild or a ruler can ask, and what she says about them. */
@@ -279,13 +285,42 @@ test("option: a waitress names a port for the goods that only ports overseas are
     const [without, all] = without_and_with("waitress_far_goods", told);
     const unknown = Object.keys(without).filter((goods) => /Sorry, I don't know/.test(without[goods]!));
     assert.deepEqual(unknown, ["Cinnamon", "Nutmeg", "Tobacco", "Ivory"]);
-    assert.deepEqual(unknown.map((goods) => /is sold in (.*)\./.exec(all[goods]!)?.[1]), ["Ceylon", "Banda", "Caracas", "San Jorge"]);
+    assert.deepEqual(unknown.map((goods) => /^If you are looking for (.*), I heard some traders saying it's sold in\s+(.*?)\s*\.$/.exec(all[goods]!)?.slice(1)),
+        [["Cinnamon", "India"], ["Nutmeg", "Southeast Asia"], ["Tobacco", "South America"], ["Ivory", "West Africa"]]);
     assert.deepEqual({ ...all, ...Object.fromEntries(unknown.map((goods) => [goods, ""])) }, { ...without, ...Object.fromEntries(unknown.map((goods) => [goods, ""])) }, "nothing else changes");
 
     // a port that the story hides now
-    const CEYLON = 83, HIDDEN = 0x20;
+    const CEYLON = 83, HIDDEN = 0x20, CINNAMON = 1;
     port_ptr(CEYLON).flags |= HIDDEN;
-    assert.match(told().Cinnamon!, /sold in Ceylon/);
+    assert.equal(place_named(CINNAMON), "India");
     setOption("hidden_ports_unmentioned", true);
-    assert.match(told().Cinnamon!, /sold in Malacca/);
+    assert.equal(place_named(CINNAMON), "Southeast Asia", "Malacca");
+});
+
+test("option waitress_far_goods: elsewhere she names her own port first, and a port of her own region", () => {
+    game_load_world_data();
+    [g.hero.charm, g.pub_attendant.affection] = [100, 100];
+    const [AMSTERDAM, ISTANBUL, HAVANA, MARGARITA, SAN_JORGE, ARGIN, SOFALA, CAIRO, GOA, MALACCA, BANDA, CHANGAN, NAGASAKI] = [33, 2, 44, 45, 59, 62, 66, 75, 85, 86, 88, 97, 99];
+    const CINNAMON = 1, NUTMEG = 3, TOBACCO = 6, IVORY = 28, SILVER = 32, ART = 36, CARPET = 37, NO = undefined;
+    const places: readonly (readonly [port: number, goods: number, original: string | undefined, fixed: string])[] = [
+        // her own port
+        [HAVANA, TOBACCO, NO, "Havana"], [MALACCA, CINNAMON, NO, "Malacca"], [BANDA, NUTMEG, NO, "Banda"], [SAN_JORGE, IVORY, NO, "San Jorge"], [SOFALA, IVORY, NO, "Sofala"],
+        [CAIRO, ART, "Athens", "Cairo"], [NAGASAKI, SILVER, "Genoa", "Nagasaki"], [ISTANBUL, CARPET, "Istanbul", "Istanbul"],
+        // another port of her region
+        [GOA, CINNAMON, NO, "Ceylon"], [GOA, NUTMEG, NO, "Calicut"], [BANDA, CINNAMON, NO, "Malacca"], [MALACCA, NUTMEG, NO, "Banda"], [MARGARITA, TOBACCO, NO, "Caracas"], [ARGIN, IVORY, NO, "San Jorge"],
+        // the region
+        [HAVANA, IVORY, NO, "West Africa"], [CHANGAN, NUTMEG, NO, "Southeast Asia"], [AMSTERDAM, TOBACCO, NO, "South America"],
+        // as in the original
+        [AMSTERDAM, CARPET, "Istanbul", "Istanbul"], [MALACCA, CARPET, "Istanbul", "Istanbul"],
+    ];
+    const named = (port: number, goods: number): (string | undefined)[] => {
+        g.cur_port = port as PortId;
+        setOption("waitress_far_goods", false);
+        return without_and_with("waitress_far_goods", () => place_named(goods));
+    };
+    for (const [port, goods, original, fixed] of places) {
+        assert.deepEqual(named(port, goods), [original, fixed], `${port}, ${goods}`);
+    }
+    port_economy_ptr(HAVANA as PortId).commerce = 199; // too little for its Tobacco
+    assert.deepEqual(named(HAVANA, TOBACCO), [undefined, "South America"]);
 });

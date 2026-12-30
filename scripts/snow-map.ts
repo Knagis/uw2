@@ -13,6 +13,7 @@ import { port_ptr } from "../src/game/main_exe/core/tables.ts";
 import { ground_at, Land } from "../src/game/main_exe/sea/land_kinds.ts";
 import { kind_of } from "../src/game/main_exe/sea/land_pictures.ts";
 import { type Climate, on_mountain, season_on, Snow, snow_in, window_climates } from "../src/game/main_exe/sea/snow.ts";
+import { onlyArguments } from "./arguments.ts";
 import { for_each_tile, HEIGHT, WIDTH } from "./world.ts";
 
 /** Every tile of the world with its number and its climate, as the game has them when the fleet is near. All ports are known. */
@@ -124,6 +125,7 @@ export function climate_of_port({ tiles, climates }: World, port: number): Clima
 }
 
 if (import.meta.main) {
+    onlyArguments(["--ports"], Infinity);
     const world = load_world();
     const [folder, ...days] = process.argv.slice(2);
     if (folder === "--ports") {

@@ -38,14 +38,18 @@ function winter_at(row: number, column: number, tile: u8, { kind: land, greener 
     return { snow, grass, narrow: true, open };
 }
 
-/** Another picture for this tile, that many rows and columns from the corner of the view; undefined: its own. */
-function picture_at(row: number, column: number, tile: u8): CellPicture | undefined {
+/** Another picture for the tile at this place of the window, with the option `detailed_land`; undefined: its own. */
+export function picture_in_window(row: number, column: number, tile: u8): CellPicture | undefined {
     if (kind_of(tile) === undefined) {
         return undefined;
     }
-    const at = s16(g.map_view_index), [down, right] = [idiv16(at, MAP_WIDTH) + row, irem16(at, MAP_WIDTH) + column];
-    const ground = ground_at(s16(window_left() + right), s16(g.window_y + down));
-    return land_picture(tile, ground, winter_at(down, right, tile, ground));
+    const ground = ground_at(s16(window_left() + column), s16(g.window_y + row));
+    return land_picture(tile, ground, winter_at(row, column, tile, ground));
+}
+/** The same for a cell of the view. */
+function picture_at(row: number, column: number, tile: u8): CellPicture | undefined {
+    const at = s16(g.map_view_index);
+    return picture_in_window(idiv16(at, MAP_WIDTH) + row, irem16(at, MAP_WIDTH) + column, tile);
 }
 
 /** Draws the tiles of the view at sea that have changed: another tile, or another picture of it. */

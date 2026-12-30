@@ -12,13 +12,18 @@ import { startGame } from "../test/game-state.ts";
 const PARTS = 3, WINDOW_BLOCKS = 3;
 export const WIDTH = PARTS * PART_COLUMNS * BLOCK, HEIGHT = PART_ROWS * BLOCK, WINDOW = WINDOW_BLOCKS * BLOCK;
 
-/** Goes through all tiles of the world while the window with them is loaded. `loaded` is called for each window, then `visit` for its tiles: `at` counts the world's row by row. All ports are known. */
-export function for_each_tile(visit: (at: number, tile: u8, in_window: number) => void, loaded?: () => void): void {
+/** A new game in which all ports are known. */
+function start(): void {
     startGame();
     newgame_init();
     for (let port = 0; port < PORTS.count; port++) {
         port_ptr(port as u8).flags |= 0x10;
     }
+}
+
+/** Goes through all tiles of the world while the window with them is loaded. `loaded` is called for each window, then `visit` for its tiles: `at` counts the world's row by row. */
+export function for_each_tile(visit: (at: number, tile: u8, in_window: number) => void, loaded?: () => void, begin = start): void {
+    begin();
     // The coasts at the edge of a window aren't exact, and the climate there doesn't know of mountains beyond it. So windows follow each other in steps of two blocks, and each gives the
     // two blocks in its middle.
     const windows = (blocks: number): { block: number; from: number; to: number }[] => Array.from({ length: Math.ceil((blocks - 1) / 2) }, (_, i) => ({
@@ -29,7 +34,8 @@ export function for_each_tile(visit: (at: number, tile: u8, in_window: number) =
         worldmap_load_part();
         for (const row of windows(PART_ROWS)) {
             for (const column of windows(PART_COLUMNS)) {
-                worldmap_build_window((row.block * PART_COLUMNS + column.block) as u16);
+                g.window_block = (row.block * PART_COLUMNS + column.block) as u16;
+                worldmap_build_window(g.window_block);
                 [g.window_x, g.window_y] = [(column.block * BLOCK) as u16, (row.block * BLOCK) as u16];
                 loaded?.();
                 for (let y = row.from; y < row.to; y++) {
