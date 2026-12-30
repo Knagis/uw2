@@ -180,6 +180,33 @@ requirements for the hero that must be met to buy each of them. For example, to 
 either 12500 Trade or Piracy fame, 24500 Adventure fame, have Navigation Level 21 or to have a Viscount title.
 While you don't meet that, one should buy Nao or Flemish Galleon that have lower requirements.
 
+### Auto Sail improvements
+
+In the original game, the auto sail pathfinding is... suboptimal. With this option on, the game embraces that,
+but purposefully - depending on the Chief Navigator skills, the path chosen will be almost as poor as the
+original game, while expert navigator will cut the perfect path, taking even winds into account. The navigator
+will also plot the route based only on what has been charted in the world map. And he will let the hero know
+how long the journey will be to check supplies - but if he isn't good enough, he might be slightly wrong...
+
+### Livelier seas
+
+The original game gets quickly quiet while at sea. The captains spend more time in pub than sailing around.
+With this option, their shore time is cut in three and that means there should be around 50 fleets sailing
+all the time (not the measly 18 in the original).
+
+And much more - the fleets will now actually sail from port to port (the original just teleports
+them every night), using the same rules as "Better Auto Sail". They sail according to their speed, they plot
+the route according to their skills.
+
+The merchant fleets will pick more diverse destinations, the battle fleets will become more active, escorting
+the merchants or patrolling their ports, fighting others and pirates when they meet them on the sea.
+
+Pirates get extra love as well. In the original, only two pirate fleets actively do something. The rest just
+stay and drink. Now they are active. Primarily this means Tunis is much more dangerous. But Algiers become bit
+safer - beaten pirates don't just move there, they will keep raiding Caribbean merchants. On the bright side -
+they will now lie low for a couple of months after a successful raid. And the strongest ones from Tunis like
+to travel and raid even faraway shores.
+
 ## Dedications
 
 Huge thanks to people who have published their work on analyzing and porting this game - this was very helpful
