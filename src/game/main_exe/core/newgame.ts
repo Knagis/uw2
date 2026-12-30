@@ -14,12 +14,17 @@ import { withBuffer } from "../../machine/stack.ts";
 import { plainText } from "../../machine/text_trace.ts";
 import { u16, type u32, u8 } from "../../x86/int.ts";
 import { merchants_given_up } from "../battle/given_up.ts";
+import { head_start } from "../battle/head_start.ts";
 import { job_terms } from "../port/job_terms.ts";
 import { market_month } from "../port/market_month.ts";
 import { port_notes } from "../port/port_notes.ts";
 import { recent_jobs } from "../port/recent_jobs.ts";
 import { royal } from "../port/royal_terms.ts";
+import { ruler_ships } from "../port/ruler_ships.ts";
 import { chart_cursor, chart_init_new_game, sea_view_recentre } from "../sea/chart.ts";
+import { hero_course } from "../sea/course.ts";
+import { fleet_courses } from "../sea/fleet_courses.ts";
+import { fleet_careers } from "../world/fleet_careers.ts";
 import { use_resume_date } from "./calendar.ts";
 import { file_open_or_exit, snr_open_files } from "./files.ts";
 import { game_set_hero_record_ptrs } from "./hero.ts";
@@ -91,12 +96,17 @@ export function game_init_runtime_state(): void {
     mouse_set_speed(steps, steps);
     ds.wr8(G.str_event_dat + EVENT_DIGIT, u8(0x31 + g.hero_id));
     chart_cursor.cell = undefined;
+    hero_course.course = undefined;
+    fleet_courses.forget();
+    fleet_careers.forget();
     market_month.forget();
     job_terms.forget();
     port_notes.forget();
     recent_jobs.forget();
     merchants_given_up.forget();
+    head_start.forget();
     royal.forget();
+    ruler_ships.forget();
 }
 
 /** Entries of DATA1.LZW. */

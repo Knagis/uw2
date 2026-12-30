@@ -21,7 +21,8 @@ import { opt } from "../options.ts";
 import { input_poll, pointer_position } from "../ui/input.ts";
 import { set_pointer } from "../ui/menu.ts";
 import { npc_resolve_target } from "../world/fleet_day.ts";
-import { FleetFlag, position, RouteFlag, waypoint } from "../world/fleets.ts";
+import { FleetFlag, goes_by_course, position, RouteFlag, waypoint } from "../world/fleets.ts";
+import { gets_off_land } from "./fleet_courses.ts";
 import { PART_WIDTH, sea_block_blocked, sea_in_loaded_window } from "../world/local_route.ts";
 import { nav_mark_nodes } from "./chart.ts";
 import { sea_draw_day, sea_draw_year, sea_panel_draw_month } from "./date_panel.ts";
@@ -38,13 +39,16 @@ const CHART_COLUMNS = 90;
 
 /**
  * A new window is loaded: the computer's fleets in it look at what is land there. One whose waypoint is on land looks for its way again. One that is on land itself
- * works out where it sails to; the original doesn't use that, but such a fleet may turn home then.
+ * works out where it sails to; the original doesn't use that, but such a fleet may turn home then. Option `livelier_seas`: it goes to the nearest water.
  * @addr 0000:67D8
  */
 export function npc_reset_routes_on_area_shift(): void {
     const on_land = ({ x, y }: { readonly x: u16; readonly y: u16 }): boolean => sea_block_blocked(s16(x), s16(y)) !== 0;
     for (g.fleet_skip = 0; g.fleet_skip < FLEETS.count; g.fleet_skip++) {
         const fleet = fleet_ptr(g.fleet_skip);
+        if (goes_by_course(fleet) && (fleet.flags & (FleetFlag.active | FleetFlag.in_port)) === FleetFlag.active && sea_in_loaded_window(position(fleet)) && on_land(fleet)) {
+            gets_off_land(fleet);
+        }
         const is_active = (fleet.flags & FleetFlag.active) !== 0 && (fleet.flags & FleetFlag.arrived) === 0;
         if (!is_active || fleet.p === g.hero_fleet.p || !sea_in_loaded_window(position(fleet))) {
             continue;

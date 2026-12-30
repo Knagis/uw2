@@ -14,6 +14,7 @@ const OPTIONS = (Object.keys(opt) as OptionId[]).filter((id) => OPTION_TEXTS[id]
 /** Where in the page the switches of the options are that aren't in groups, as the fixes and the conveniences are. */
 const PLACES: Readonly<Record<string, (id: OptionId) => boolean>> = {
     picture: (id) => OPTION_TEXTS[id].kind === "picture",
+    formats: (id) => OPTION_TEXTS[id].kind === "format",
     saving: (id) => id === "auto_save",
     balance: (id) => kindOf(id) === "balance",
     keyboard: (id) => OPTION_TEXTS[id].kind === "keyboard",
@@ -183,10 +184,10 @@ export class Panel {
         return all;
     }
 
-    /** All of these switches on or off. */
-    public setKinds(on: boolean): void {
+    /** These switches on, all others off. */
+    public setKinds(on: readonly Kind[]): void {
         for (const { kind } of KINDS) {
-            this.#setKind(kind, on);
+            this.#setKind(kind, on.includes(kind));
         }
     }
 

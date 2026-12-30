@@ -2,8 +2,8 @@
 // (shared/rules.ts), so the page and the game can't differ. Texts only; details_page.ts shows them.
 import type { OptionId } from "../game/main_exe/options.ts";
 import {
-    CERTAIN_FROM, DAYS_THERE, ECONOMY_A_LEVEL, FULL_FAME_FROM, LETTER_PERCENT, LEVELS_ABOVE, NEGOTIATION_PERCENT, ONE_OFFER_IN, OTHER_FAME_IN, PATRON_GOLD, POINTS_WANTED, PORTS_WANTED, ROYAL_COST, royal_level, ROYAL_PAYS, SHIPS, type ShipSteps, STEPS, SUPPORT_COSTS, third_of_titles,
-    TITLES, TRACKS, TREASURE_FAME, TREATY_PERCENT,
+    BETTER_SHIP, CERTAIN_FROM, DAYS_THERE, ECONOMY_A_LEVEL, FULL_FAME_FROM, HERO_AS_PREY, LETTER_PERCENT, LEVELS_ABOVE, LIES_LOW, NEGOTIATION_PERCENT, ONE_OFFER_IN, OTHER_FAME_IN, PATRON_GOLD, PILOT_LEVELS, PILOT_LEVELS_COUNT, POINTS_WANTED, PORTS_WANTED, RAIDS, RICH_GOLD, ROYAL_COST, royal_level, ROYAL_PAYS, RULER_RAISES_TO, RULER_SHIPS, SHIPS,
+    type RulerShips, type ShipSteps, STEPS, SUPPORT_COSTS, third_of_titles, TITLES, TRACKS, TREASURE_FAME, TREATY_PERCENT,
 } from "../game/shared/rules.ts";
 
 export interface Table {
@@ -99,10 +99,26 @@ const ruler: readonly Block[] = [
     "The first refusal in a year is free. Any other, and giving up, costs half of your trade and piracy fame.",
 ];
 
+/** The titles with these ships, "Squire, Knight". */
+const titles_of = ({ titles }: RulerShips): string => titles.map((title) => TITLES[title]).join(", ");
+const gifts: readonly Block[] = [
+    "Each title from Squire on brings you one ship, whichever ruler you serve. Which one goes by your title and your greatest fame:",
+    { head: ["Title", "Tier", "Trade fame", "Piracy fame", "Adventure fame"], rows: RULER_SHIPS.map((row) => [titles_of(row), String(row.tier), ...TRACKS.map((track) => SHIPS[row[track]]!.name)]) },
+    [
+        "Hull: Beech for the first of the two titles, Copper for the second, which makes it a fifth more durable.",
+        `Your ruler never gives you anything worse than the worst ship of your fleet: if all your ships are of a higher tier, so is his, up to tier ${RULER_RAISES_TO}. The details of "Bigger ships must be earned" list the tiers.`,
+        "Ask for the ship in the Palace with Ship. If several wait for you, you get the one for the lowest title first.",
+        "It is brought to the dock of the Harbor there. Fetch it with Moor: Commission needs a mate as its captain, Exchange swaps it for one of your ships.",
+        "It is new, but has no guns and no crew.",
+        "If your nation stops liking you, the ships that you haven't asked for are gone.",
+    ],
+    "The small ships that a ruler gives every month in the original are gone while this is on.",
+];
+
 const officers: readonly Block[] = [
     "Your Chief Navigator sails:",
     [
-        "Auto Sail needs Celestial Navigation, your Chief Navigator's or your own.",
+        "Auto Sail needs your Chief Navigator's Celestial Navigation. Your own doesn't count there.",
         `On your own ship the higher Navigation Level of you two counts, but at most ${in_words(LEVELS_ABOVE)} levels more than yours: for its speed, in storms, and when you flee from attackers.`,
         "Only your Chief Navigator warns you of bad weather. The better Luck of you two keeps it away.",
         "Learns navigation twice as fast as other mates, like a captain.",
@@ -120,5 +136,52 @@ const officers: readonly Block[] = [
     ],
 ];
 
+const PILOTS = [
+    "from port to port, and often not the shortest route.",
+    "fewer mistakes, longer stretches between ports, and along coasts without ports.",
+    "still fewer mistakes, still longer stretches.",
+    "across the open sea, not too far from the ports, with the winds and currents.",
+    "anywhere, and always the quickest route.",
+] as const;
+const navigators: readonly Block[] = [
+    `Auto Sail goes by the points of your navigator: the average of Seamanship and Knowledge, plus the Navigation Level, but at most ${in_words(PILOT_LEVELS_COUNT)}. That is your Chief Navigator, or your First Mate while "More distinct chief mates" is off.`,
+    PILOT_LEVELS.map(({ points }, i) => `Level ${i + 1}${points > 0 ? `, from ${number(points)} points on` : ""}: ${PILOTS[i]!}`),
+    [
+        "The ports are only landmarks: they have to be on your map, but the fleet doesn't call there.",
+        "Nobody finds a route through parts of the world that your map doesn't show.",
+        `Poor navigators expect too few days, on level 1 up to ${PILOT_LEVELS[0]!.hopeful}\u00A0% too few. On level ${PILOT_LEVELS.length} they are right, except for bad weather.`,
+    ],
+];
+
+const PRICES_IN = 100; // fleet_t.money is in hundreds of gold
+/** By how many tiers his ships are better, as HERO_AS_PREY. */
+const BETTER_BY = ["not better", "less than 1 tier better", "1 to 2 tiers better", "2 tiers better or more"] as const;
+const often = (percent: number): string => (percent === 0 ? "never" : percent === 100 ? "always" : `${percent}\u00A0%`);
+const seas: readonly Block[] = [
+    "Every fleet is really on its way somewhere, as fast as its ships and the wind allow. So you can outrun a slower one that is after you.",
+    "Merchants:",
+    [
+        "Those of Spain, England and Holland trade mostly with the Caribbean, those of Portugal with India.",
+        `Many have a war fleet as an escort, which fights at their side. They are rich: ${number(RICH_GOLD.least * PRICES_IN)} to ${number(RICH_GOLD.most * PRICES_IN)} gold, and precious goods on the way home.`,
+    ],
+    "War fleets:",
+    [
+        "They escort merchants, patrol in front of their nation's ports, or hunt their enemies.",
+        "When one sees a pirate near by, it goes after him. If it is stronger than he is, he flees and has lost you. So with a pirate behind you, look for a war fleet.",
+    ],
+    "Pirates:",
+    [
+        "Each hunts within about five days of sailing from his home port. Outside these waters he lets you go.",
+        "Their home ports are Tunis (three pirates), Algiers (two), Havana, Caracas, Cartegena and Margarita.",
+        "They only hunt you if you have a title. One of those of Algiers may then follow you anywhere.",
+        `After a robbery or a defeat a pirate stays in his port for ${LIES_LOW} days.`,
+        `The two strongest of Tunis take turns to raid a distant part of the world: Africa, the Middle East, India, Southeast Asia or the Far East. There he looks for prey for up to ${RAIDS.days} days.`,
+    ],
+    "Pirates want big prey. The better a pirate's ships are than yours, by their average tier for war, the less often he goes after you:",
+    { head: ["His ships", "He hunts you"], rows: HERO_AS_PREY.map((percent, i) => [BETTER_BY[i]!, often(percent)]) },
+    `The ships of all these fleets get better with trades and won battles, up to tier ${BETTER_SHIP.last_step}. The details of "Bigger ships must be earned" list the tiers.`,
+    "A pirate whom the Guild or your ruler wants beaten still waits for you where they say.",
+];
+
 /** Those that have more to say than their text in the settings. */
-export const DETAILS: Partial<Record<OptionId, readonly Block[]>> = { earned_ships: ships, dearer_ports: ports, guild_jobs: jobs, mate_jobs: officers, royal_missions: ruler };
+export const DETAILS: Partial<Record<OptionId, readonly Block[]>> = { earned_ships: ships, dearer_ports: ports, guild_jobs: jobs, mate_jobs: officers, navigator_routes: navigators, livelier_seas: seas, royal_missions: ruler, ruler_ships: gifts };

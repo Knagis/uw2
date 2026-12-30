@@ -171,6 +171,8 @@ export const OUR_TEXTS = {
     half_of_both: " trade %u to %u, piracy %u to %u. Do you accept that?",
     half_of_trade: " trade %u to %u. Do you accept that?",
     half_of_piracy: " piracy %u to %u. Do you accept that?",
+    /** Option `story_gifts`, said by Pietro, who has Poseidon's Staff for Joao, while Joao carries 20 items: his first name. */
+    pietro_waits: "Hey, %s! You're stowing quite a bit of luggage there. Come back after you've unloaded something. I've got something for you.",
     /** Option `royal_missions`, said by the ruler: the first refusal in a year. */
     royal_overlooked: "You refuse? Very well, I will overlook it this once. But don't try my patience again this year!",
     /** The same about goods, after the script's "Please bring me 320 lots of Silk.": a part of the world. Then the gold for those that the hero has brought. */
@@ -235,8 +237,14 @@ export const OUR_TEXTS = {
     journal_fleet: "Ordered to defeat %s %s and his fleet.",
     journal_treaty_done: "The treaty was read out in %s. Our ruler is waiting for us.",
     /** Option `mate_jobs`, in place of messages 855 and 856, when nobody can sail to a port by Auto Sail; and in place of the townspeople's 1267. */
-    auto_sail_needs_navigator: "To automatically sail to a port, you or your chief navigator must have the skill of Celestial Navigation.",
-    hint_auto_sail: "You or your chief navigator must have the skill of 'Celestial Navigation' to use the 'Auto Sail' command.",
+    auto_sail_needs_navigator: "To automatically sail to a port, you need a chief navigator with the skill of Celestial Navigation.",
+    hint_auto_sail: "Only fleets that have a chief navigator with the skill of 'Celestial Navigation' can use the 'Auto Sail' command.",
+    /** Option `navigator_routes`, said by the navigator when the player has chosen a port for Auto Sail: its name, and how many days he expects. With `_no_way` he doesn't set sail. */
+    sail_days: "We should reach %s in about %d days.",
+    sail_one_day: "We should reach %s in about a day.",
+    sail_no_way: "Our map doesn't show a route to %s.",
+    /** After that the first mate says this, if the food or the water doesn't last so long. */
+    sail_supplies: "But we don't have enough supplies for the trip! Do you want to sail all the same?",
     /** Option `market_stock`, said in the Market when nothing is left of anything. */
     market_sold_out: "Everything is sold out. Come back next month.",
     /** Option `too_much_debt`: Job Assignment in the Guild, and the guard at the palace. Neither says how much is too much. */
@@ -256,6 +264,9 @@ export const OUR_TEXTS = {
     /** The same goes on: a Letter of Marque would do, or gold for the Shipyard. */
     ship_or_letter: " Or bring our Letter of Marque.",
     ship_or_patron: " Or put gold into my Shipyard.",
+    /** Option `ruler_ships`, said in the palace after the hero has named a ship from his ruler, in place of message 552, "I'll make the arrangements for you at the shipyard."; and when the dock is full. */
+    ruler_ship_in_dock: "It will wait in the dock of our harbor. Choose Moor there to fetch it.",
+    ruler_ship_no_room: "His Majesty has a ship for you, but our dock has no room for it. Come back when it does.",
 } as const;
 export type OurText = keyof typeof OUR_TEXTS;
 

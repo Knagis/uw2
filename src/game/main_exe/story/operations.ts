@@ -26,6 +26,7 @@ import {
     snr_add_mate, snr_commission_ship, snr_create_pending_ship, snr_fleet_recompute_course, snr_free_cargo, snr_gold_add, snr_gold_ingots, snr_gold_set, snr_gold_sub,
     snr_load_goods, snr_op_barmaid_love, snr_op_duel, snr_random, snr_record_field_ptr, snr_rng_restore, snr_rng_save, snr_store_yes_no_flag, snr_unload_goods,
 } from "./effects.ts";
+import { goes_to, takes_savings } from "./gifts.ts";
 import {
     snr_cmd_event_picture, snr_op_menu, snr_panel_close_top, snr_panel_draw_portrait, snr_panel_open, snr_panel_select, snr_panels_close_all, snr_play_music,
     snr_print_message_paged,
@@ -126,7 +127,7 @@ function seen_by_story(at: u16): u8 {
 /**
  * A variable, a flag, or the place whose address is in a variable gets a value. Only a number for a variable or for such a place can have two bytes, so this
  * operation is 3 or 4 bytes long. Options `hidden_ports_unmentioned` and `job_person_exists`: see seen_by_story; `halved_fame`: see takes_adventure_fame;
- * `royal_missions`: see is_left_in_peace.
+ * `royal_missions`: see is_left_in_peace; `story_gifts`: see goes_to; `duchess_gold`: see takes_savings.
  * @addr 2DFF:514E
  */
 export function snr_op_assign(): s16 {
@@ -157,13 +158,16 @@ export function snr_op_assign(): s16 {
             ds.wr16(source, on ? 0xFFFF : 0); // `source` can be in a table: then this changes it. No script does that
             set_story_flag(target, on);
         } else if (size === Size.word) {
-            if (!takes_adventure_fame(result, ds.rd16(source))) {
+            if (!takes_adventure_fame(result, ds.rd16(source)) && !takes_savings(result, ds.rd16(source))) {
                 ds.wr16(result, ds.rd16(source));
             }
         } else if (to === Operand.variable) {
             ds.wr16(result, from === Operand.pointer ? seen_by_story(source) : ds.rd8(source));
         } else {
-            ds.wr8(result, ds.rd8(source));
+            const value = ds.rd8(source), at = goes_to(result, value);
+            if (at !== undefined) {
+                ds.wr8(at, value);
+            }
         }
         advance(is_long ? 4 : 3);
     });

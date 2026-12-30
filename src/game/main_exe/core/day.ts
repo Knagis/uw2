@@ -12,6 +12,7 @@ import { job_runs_out } from "../port/job_talks.ts";
 import { port_action } from "../port/walk.ts";
 import { town_redraw } from "../port/town_draw.ts";
 import { fleet_ai_tick } from "../sea/computer_fleets.ts";
+import { fleet_courses } from "../sea/fleet_courses.ts";
 import { sea_lookout_tick } from "../sea/lookout.ts";
 import { SeaState, sky_now } from "../sea/sea_state.ts";
 import { sea_player_move } from "../sea/sailing.ts";
@@ -177,10 +178,13 @@ export function calendar_day_loop(from?: ResumePoint): void {
     }
 }
 
-/** What a fleet does with its day. */
+/** What a fleet does with its day. Option `livelier_seas`: in each step the captains also go on with the plans for their courses. */
 function fleet_turn(fleet: FleetId): void {
     if (fleet < FLEETS.count) {
         g.fleet_skip = fleet;
         fleet_ai_daily(fleet_ptr(fleet));
+    }
+    if (opt.livelier_seas) {
+        fleet_courses.passes();
     }
 }

@@ -4,7 +4,7 @@
 import { g } from "../../gen/globals.ts";
 import type { ItemId, NationId, ShipSlotId } from "../../gen/ids.ts";
 import { ID_NONE, INVENTORY_SIZE, NATION_NONE, NOBLE_KING_FIRST, PORT_DOCK_FLAG, SHIP_TEMPLATE_FIRST, SLOT_DOCK_FIRST, SUPPLIES } from "../../gen/limits.ts";
-import type { Fame } from "../../gen/types.ts";
+import type { Fame, Ship } from "../../gen/types.ts";
 import { rand_n, uint_max, uint_min } from "../../kl/math.ts";
 import { pal_fade_to_black, pal_fade_to_target } from "../../kl/pal/fade.ts";
 import { timer_wait_tenths } from "../../kl/timer/timer.ts";
@@ -26,7 +26,7 @@ import { STORY_OVER } from "../story/script.ts";
 import { is_own_story_on, snr_dispatch_protagonist, snr_dispatch_shared } from "../story/stories.ts";
 import { ui_wait_key_caret } from "../ui/caret.ts";
 import { ui_yes_no } from "../ui/menu.ts";
-import { name_entry, Named, ui_name_entry_prompt } from "../ui/name_entry.ts";
+import { name_entry, name_ship, Named, ui_name_entry_prompt } from "../ui/name_entry.ts";
 import { CANCELLED } from "../ui/picker.ts";
 import { dialog_vendor_say, ui_person_say, ui_ruler_panel_open, ui_ruler_say, vendor_says, vendor_says_ours } from "../ui/talk.ts";
 import { ui_window_close } from "../ui/window.ts";
@@ -37,8 +37,10 @@ import { own_nation, port_nation } from "./controller.ts";
 import { discoveries_are_all_reported } from "./discovery_mission.ts";
 import { has_gold, receive_gold, take_gold } from "./gold.ts";
 import { BEFORE_THE_RULER, FIRST_MISSION, job, Mission } from "./job.ts";
+import { new_ship_in_dock } from "./moor.ts";
 import { vendor_asks } from "./questions.ts";
 import { ruler_has_told_all } from "./royal_talks.ts";
+import { ruler_ships } from "./ruler_ships.ts";
 import { fleet_count_active_ships, free_fleet_places, ship_being_built_here, ship_list_free_slots } from "./ships.ts";
 import { ui_refresh_panels } from "./side_panels.ts";
 import { Building } from "./town.ts";
@@ -243,7 +245,7 @@ export function palace_cmd_defect(): void {
 }
 
 // ------------------------------------------------------------ help from the ruler
-const NOTHING_FOR_YOU = 461, FOR_THE_GLORY = 463; // messages
+const NOTHING_FOR_YOU = 461, FOR_THE_GLORY = 463, PROVIDES_SHIP = 464, NAME_IT = 555; // messages
 
 /** Gold: what the ruler has for the hero, all at once. Every month it gets more if he likes him (nation_monthly_royal_aid). @addr 1E5F:CA4A */
 export function palace_cmd_gold_aid(): void {
@@ -268,10 +270,15 @@ export function palace_cmd_gold_aid(): void {
 
 /**
  * Ship: one of the ships that the ruler has for the hero, who can name it. It counts as one that the Shipyard of this port has just finished, so there must
- * be room in the fleet, a mate for it, and nothing else being built here. A ship that still waits for him elsewhere isn't counted in the fleet: option `gift_ship_place`.
+ * be room in the fleet, a mate for it, and nothing else being built here. A ship that still waits for him elsewhere isn't counted in the fleet: option `gift_ship_place`. Option `ruler_ships`: see
+ * ship_for_title.
  * @addr 1E5F:CAD2
  */
 export function palace_cmd_ship_aid(): void {
+    if (opt.ruler_ships) {
+        ship_for_title();
+        return;
+    }
     const nation = nation_ptr(port_nation());
     if (nation.aid(Aid.ships) === 0) {
         vendor_says(NOTHING_FOR_YOU);
@@ -291,21 +298,43 @@ export function palace_cmd_ship_aid(): void {
         return;
     }
     const type = nation.aid(Aid.ship_type);
-    vendor_says(464, ship_ptr(u8(SHIP_TEMPLATE_FIRST + type)).name);
+    vendor_says(PROVIDES_SHIP, ship_ptr(u8(SHIP_TEMPLATE_FIRST + type)).name);
     snr_create_pending_ship(type);
     nation.set_aid(Aid.ships, u8(nation.aid(Aid.ships) - 1));
     const slot = ship_being_built_here();
     if (slot !== undefined) {
         const ship = ship_ptr(ship_slot_ptr(slot).ship);
-        dialog_vendor_say(555);
+        dialog_vendor_say(NAME_IT);
         ui_name_entry_prompt(2, 8);
         while (name_entry(8, u16(ship.name)) !== Named.done) {
             // it needs a name
         }
         ui_window_close();
-        gameEvent?.({ kind: "shipFromRuler", port: g.cur_port, nation: port_nation(), type: ship.type, name: plainText(u16(ship.name)) });
+        tell_ship_from_ruler(ship);
     }
     vendor_says(552);
+    vendor_says(FOR_THE_GLORY);
+}
+const tell_ship_from_ruler = (ship: Ship): void => gameEvent?.({ kind: "shipFromRuler", port: g.cur_port, nation: port_nation(), type: ship.type, name: plainText(u16(ship.name)) });
+
+/** Option `ruler_ships`: the ship for the lowest of the hero's titles that still has one. It goes into the dock of the Harbor, so he needs neither a mate nor a place in the fleet for it. If the dock is full, it goes on waiting. */
+function ship_for_title(): void {
+    const { next } = ruler_ships;
+    if (!next) {
+        vendor_says(NOTHING_FOR_YOU);
+        return;
+    }
+    const ship = new_ship_in_dock(next.type, next.hull);
+    if (!ship) {
+        vendor_says_ours("ruler_ship_no_room");
+        return;
+    }
+    ruler_ships.take(next);
+    vendor_says(PROVIDES_SHIP, ship_ptr(u8(SHIP_TEMPLATE_FIRST + next.type)).name);
+    dialog_vendor_say(NAME_IT);
+    name_ship(ship);
+    tell_ship_from_ruler(ship);
+    vendor_says_ours("ruler_ship_in_dock");
     vendor_says(FOR_THE_GLORY);
 }
 

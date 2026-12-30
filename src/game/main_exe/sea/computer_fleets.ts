@@ -7,16 +7,20 @@ import type { Fleet } from "../../gen/types.ts";
 import { mouse_buttons } from "../../kl/input/mouse.ts";
 import { int_sign } from "../../kl/math.ts";
 import { irem16, s16, s8, type u16, u8 } from "../../x86/int.ts";
+import { head_start } from "../battle/head_start.ts";
 import { locals, type ResumePoint } from "../core/resume.ts";
 import { fleet_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
-import { attack_hero, fleet_auto_battle } from "../world/fleet_battle.ts";
+import { chase_has_fought, chase_step } from "../world/chases.ts";
+import { escort_beside, is_beside_merchant, joins_merchant, takes_escort_along } from "../world/escorts.ts";
+import { attack_hero, fights } from "../world/fleet_battle.ts";
 import { follow, jump_on } from "../world/fleet_day.ts";
-import { destination, fleet_of, FleetFlag, Order, position, RouteFlag } from "../world/fleets.ts";
+import { destination, fleet_of, FleetFlag, id_of, is_free_pirate, Order, position, RouteFlag } from "../world/fleets.ts";
 import { fleet_ai_in_port, npc_arrive_port } from "../world/in_port.ts";
 import { PART_WIDTH, sea_block_blocked, sea_in_loaded_window, WINDOW } from "../world/local_route.ts";
 import { nav_at_target, wants_out } from "../world/navigation.ts";
 import { go_home } from "../world/orders.ts";
+import { pirate_step } from "../world/pirates_at_sea.ts";
 import { fleet_calc_speed } from "./fleet_speed.ts";
 import { nav_heading_toward, nav_rerun_local_search, NO_WAY } from "./steering.ts";
 import { type Advance, arrive_on_tile, direction_of, slide_along_coast, step_or_turn, STOPPED, strength_of, TILE_PARTS } from "./steps.ts";
@@ -26,7 +30,8 @@ const meet = (a: Fleet, b: Fleet): boolean => nav_at_target(position(a), positio
 
 /**
  * Whom this fleet attacks now, because he is on the same tile; ID_NONE: nobody. Those who are after merchants only find the hero, and hunt from then on.
- * Those who hunt somebody find only him, and not in a port; if he has no fleet any more, they go home.
+ * Those who hunt somebody find only him, and not in a port; if he has no fleet any more, they go home. Option `flee_head_start`: nobody finds the hero just after he has got away from somebody.
+ * Option `livelier_seas`: pirates decide before whom they hunt, see world/pirates_at_sea.ts.
  * @addr 0FC4:ABC1
  */
 export function fleet_find_obj_at_cell(fleet: Fleet): PersonId {
@@ -34,7 +39,7 @@ export function fleet_find_obj_at_cell(fleet: Fleet): PersonId {
         return ID_NONE;
     }
     if (fleet.mission === Order.attack_merchants) {
-        if (!meet(fleet, g.hero_fleet)) {
+        if (head_start.counts || is_free_pirate(id_of(fleet)) || !meet(fleet, g.hero_fleet)) {
             return ID_NONE;
         }
         fleet.mission = Order.hunt;
@@ -43,6 +48,9 @@ export function fleet_find_obj_at_cell(fleet: Fleet): PersonId {
     const prey = fleet_of(fleet.target);
     if ((prey.flags & FleetFlag.active) === 0) {
         go_home(fleet);
+        return ID_NONE;
+    }
+    if (head_start.counts && prey.p === g.hero_fleet.p) {
         return ID_NONE;
     }
     return (prey.flags & (FleetFlag.in_port | FleetFlag.story)) === 0 && meet(fleet, prey) ? fleet.target : ID_NONE;
@@ -98,6 +106,7 @@ function is_there(fleet: Fleet): void {
         case Order.meet_hero:
             follow(fleet);
             fleet.flags &= ~(FleetFlag.in_port | FleetFlag.arrived) & 0xFF;
+            joins_merchant(g.fleet_skip, false);
             break;
         default:
             npc_arrive_port(fleet);
@@ -107,12 +116,18 @@ function is_there(fleet: Fleet): void {
 /**
  * A fleet at sea, near the hero: it attacks the one that it's after, or sails on. If it has just found out that there is no way to where it wants to go, the
  * original takes the low byte of NO_WAY for its heading, 255, and reads the step from behind the tables: south, at twice the speed. Option
- * `fleet_no_way_heading`. After that it sails straight there, as far as it can.
+ * `fleet_no_way_heading`. After that it sails straight there, as far as it can. Option `flee_head_start`: one that has just lost the hero stays where it is. Option `livelier_seas`: a merchant isn't faster than the
+ * escort beside him.
  */
 function fleet_sails(fleet: Fleet, wind: u8, current: u8): void {
+    if (head_start.has_lost_him(g.fleet_skip) && fleet.mission >= Order.attack_merchants && fleet.mission <= Order.hunt_for_good) {
+        return;
+    }
     const met = fleet_find_obj_at_cell(fleet);
     if (met !== ID_NONE) {
-        fleet_auto_battle(met, fleet);
+        if (fights(met, fleet)) {
+            chase_has_fought(g.fleet_skip, fleet);
+        }
         return;
     }
     if (nav_at_target(destination(fleet), position(fleet)) !== 0) {
@@ -132,7 +147,13 @@ function fleet_sails(fleet: Fleet, wind: u8, current: u8): void {
         return;
     }
     fleet.heading = heading;
-    const speed = fleet_calc_speed(direction_of(wind), strength_of(wind), fleet, direction_of(current), strength_of(current));
+    const speed_of = (one: Fleet): u8 => fleet_calc_speed(direction_of(wind), strength_of(wind), one, direction_of(current), strength_of(current));
+    const escort = escort_beside(g.fleet_skip);
+    let speed = speed_of(fleet);
+    if (escort !== undefined) {
+        fleet_ptr(escort).heading = heading;
+        speed = Math.min(speed, speed_of(fleet_ptr(escort))) as u8;
+    }
     if (step_or_turn(heading, (to) => fleet_step(to, speed, fleet))) {
         nav_rerun_local_search(fleet);
     }
@@ -151,6 +172,7 @@ export function fleet_ai_tick(from?: ResumePoint): void {
     const { wind, current } = g;
     if (!from) {
         g.fleet_skip = 0;
+        head_start.passes();
     }
     for (let id: FleetId = from ? locals.attacking_fleet : 0; g.exit_code === 0 && g.fleet_skip < FLEETS.count; id++) {
         if (from) {
@@ -171,13 +193,19 @@ function fleet_turn(fleet: Fleet, wind: u8, current: u8): void {
         return;
     }
     if (fleet.flags & FleetFlag.in_port && g.time_tick === 0) {
-        fleet_ai_in_port(fleet);
+        takes_escort_along(g.fleet_skip, () => fleet_ai_in_port(fleet));
     }
     if (fleet.flags & FleetFlag.in_port || sea_block_blocked(s16(fleet.x), s16(fleet.y)) !== 0) {
         return;
     }
     if (g.cur_port === ID_NONE && sea_in_loaded_window(position(fleet)) !== 0) {
-        fleet_sails(fleet, wind, current);
+        chase_step(g.fleet_skip, fleet);
+        pirate_step(g.fleet_skip, fleet);
+        if (is_beside_merchant(g.fleet_skip)) {
+            return;
+        }
+        joins_merchant(g.fleet_skip, false);
+        takes_escort_along(g.fleet_skip, () => fleet_sails(fleet, wind, current));
     } else {
         fleet.route.flags &= ~RouteFlag.to_waypoint;
     }

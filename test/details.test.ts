@@ -13,6 +13,7 @@ import { palace_cmd_meet_ruler } from "../src/game/main_exe/port/palace.ts";
 import { port_notes } from "../src/game/main_exe/port/port_notes.ts";
 import { drawn_captain } from "../src/game/main_exe/port/royal_fleet.ts";
 import { royal } from "../src/game/main_exe/port/royal_terms.ts";
+import { ruler_ships } from "../src/game/main_exe/port/ruler_ships.ts";
 import { refusal } from "../src/game/main_exe/port/ship_steps.ts";
 import { ways_from, ways_to_ports } from "../src/game/main_exe/world/sea_distance.ts";
 import { DAYS_THERE, ERRAND_HALVES, FAR_PERCENT, PATRON_GOLD, SHIPS, STEPS, SUPPORT_COSTS, TITLES, TRACKS } from "../src/game/shared/rules.ts";
@@ -54,7 +55,7 @@ const sells = (name: string): boolean => refusal(SHIPS.findIndex((ship) => ship.
 
 test("only options that the settings show have details, all of them under Balance; every table is as wide as its head", () => {
     const ids = Object.keys(DETAILS) as OptionId[];
-    assert.deepEqual(ids.toSorted(), ["dearer_ports", "earned_ships", "guild_jobs", "mate_jobs", "royal_missions"]);
+    assert.deepEqual(ids.toSorted(), ["dearer_ports", "earned_ships", "guild_jobs", "livelier_seas", "mate_jobs", "navigator_routes", "royal_missions", "ruler_ships"]);
     for (const id of ids) {
         assert.equal(OPTION_TEXTS[id].kind, "balance");
         for (const { head, rows } of tables(id)) {
@@ -224,4 +225,26 @@ test("the ruler's captains: the higher the piracy fame, the farther away they ca
         assert.equal(drawn.filter((way) => way >= days! * 10 + 5).length, percent, `${fame}`);
         assert.deepEqual([level_of_way(days! * 10 as u16), level_of_way(days! * 10 + 10 as u16)], [i + 1, i + 2]);
     }
+});
+
+test("the ruler's ships: for each title what he gives in the game", () => {
+    begin();
+    setOption("ruler_ships", true);
+    const [{ head, rows }] = tables("ruler_ships") as [Table];
+    assert.deepEqual(head, ["Title", "Tier", "Trade fame", "Piracy fame", "Adventure fame"]);
+    assert.deepEqual(rows.flatMap(([titles]) => titles!.split(", ")), TITLES.slice(2));
+    for (const [titles, tier, ...models] of rows) {
+        for (const title of titles!.split(", ").map((name) => TITLES.indexOf(name))) {
+            const gets = [{ trade: 1 }, { piracy: 1 }, { adventure: 1 }].map((fame) => {
+                has({ ...fame, title });
+                ruler_ships.forget();
+                const { type, tier: of } = ruler_ships.next!;
+                assert.equal(String(of), tier);
+                return SHIPS[type]!.name;
+            });
+            assert.deepEqual(gets, models, TITLES[title]);
+        }
+    }
+    setOption("ruler_ships", false);
+    ruler_ships.forget();
 });

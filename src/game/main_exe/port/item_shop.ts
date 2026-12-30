@@ -51,9 +51,12 @@ export function item_shop_check_can_buy(): s16 {
     return 1;
 }
 
+/** Weapons and armour: the hero can't have two of the same. */
+export const is_one_enough = ({ kind }: Item): boolean => (kind & KIND) < INSTRUMENTS;
+
 /** The hero buys this item, if he wants to and can. Returns whether he has. */
 function buy(item: ItemId, record: Item): boolean {
-    if ((record.kind & KIND) < INSTRUMENTS && find_in_inventory(item) !== -1) {
+    if (is_one_enough(record) && find_in_inventory(item) !== -1) {
         vendor_says(332);
         return false;
     }
@@ -98,17 +101,20 @@ export function item_shop_cmd_buy(): void {
     }
 }
 
+/** What the shop offers for this item: half the price. 0: it doesn't buy such things. */
+export const shop_offer = ({ stat, price_div100 }: Item): s32 => stat === 0 ? 0 : imul16(idiv16(s16(price_div100), 2), 100);
+
 /**
  * The shop makes an offer for this item: half the price. If the hero declines and is lucky, it makes a better one: for each point of his Charm 0.5 %
  * more. Returns the price they agree on, or 0.
  */
-function offer_for({ name, stat, price_div100 }: Item): s32 {
-    const offer = imul16(idiv16(s16(price_div100), 2), 100);
-    if (stat === 0 || offer === 0) {
+function offer_for(item: Item): s32 {
+    const offer = shop_offer(item);
+    if (offer === 0) {
         vendor_says(929);
         return 0;
     }
-    dialog_vendor_say(245, name, offer);
+    dialog_vendor_say(245, item.name, offer);
     if (ui_yes_no()) {
         return offer;
     }

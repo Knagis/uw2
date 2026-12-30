@@ -18,15 +18,20 @@ import { dac, type RegisterValues, screen, vga } from "../machine/vga.ts";
 import { shown_on_map } from "./battle/battle_scene.ts";
 import { locals, type LocalsState, type ResumePoint } from "./core/resume.ts";
 import { merchants_given_up } from "./battle/given_up.ts";
+import { head_start } from "./battle/head_start.ts";
 import { job_terms } from "./port/job_terms.ts";
 import { market_month } from "./port/market_month.ts";
 import { port_notes } from "./port/port_notes.ts";
 import { recent_jobs } from "./port/recent_jobs.ts";
 import { royal } from "./port/royal_terms.ts";
+import { ruler_ships } from "./port/ruler_ships.ts";
 import { shown_sprites } from "./port/town_draw.ts";
 import { chart_cursor } from "./sea/chart.ts";
+import { hero_course } from "./sea/course.ts";
+import { fleet_courses } from "./sea/fleet_courses.ts";
 import { wheel_reading } from "./sea/wheel_position.ts";
 import { slot_memory } from "./ui/menu_memory.ts";
+import { fleet_careers } from "./world/fleet_careers.ts";
 
 /** Something that can be saved and brought back. */
 export interface Saves<T> {
@@ -73,15 +78,25 @@ interface Parts {
     recent_jobs: ReturnType<typeof recent_jobs.save>;
     /** Option `royal_missions`: what the ruler wants, and the last refusal that he has overlooked. */
     royal: ReturnType<typeof royal.save>;
+    /** Option `ruler_ships`: for which titles the ruler still has a ship. */
+    ruler_ships: ReturnType<typeof ruler_ships.save>;
     /** Option `merchant_gives_up_fame`: who has already given up this month. */
     merchants_given_up: ReturnType<typeof merchants_given_up.save>;
+    /** Option `flee_head_start`: from whom the hero has just got away. */
+    head_start: ReturnType<typeof head_start.save>;
+    /** Option `navigator_routes`: the way to the fleet's destination. */
+    hero_course: ReturnType<typeof hero_course.save>;
+    /** Option `livelier_seas`: those of the computer's fleets, and who is planning one. */
+    fleet_courses: ReturnType<typeof fleet_courses.save>;
+    /** Option `livelier_seas`: what the nations' fleets have to remember. */
+    fleet_careers: ReturnType<typeof fleet_careers.save>;
 }
 
 export const PARTS: { readonly [K in keyof Parts]: Saves<Parts[K]> } = {
     memory: { save: () => ram.readCopy(0, RAM_SIZE), restore: (memory) => ram.write(0, memory) },
     palette: { save: () => dac.readCopy(), restore: (levels) => dac.write(levels) },
     screen, vga, dos, dosMemory, ems, locals, assets, text_pen, shown_sprites, shown_on_map, gfxContext, itemLabels, speakers, shown_pictures, slot_memory, wheel_reading,
-    chart_cursor, market_month, job_terms, port_notes, recent_jobs, royal, merchants_given_up,
+    chart_cursor, market_month, job_terms, port_notes, recent_jobs, royal, ruler_ships, merchants_given_up, head_start, hero_course, fleet_courses, fleet_careers,
 };
 
 /** H, S: the states of the device behind `host` and of the sound driver. */

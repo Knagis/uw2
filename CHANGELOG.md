@@ -2,6 +2,16 @@
 
 The first checkpoint isn't listed.
 
+## 2026-12-30
+
+- **Livelier seas** (Balance): around 50 computer fleets at sea instead of 18, and they really sail instead of jumping once a day. Merchants trade with the Caribbean and India, many with an escort. War fleets patrol and go after pirates. Pirates hunt around their home ports, lie low after a robbery, and sometimes raid far away.
+- **Better Auto Sail** (Balance): the better your Chief Navigator, the better the route. It only uses what is charted on your world map, and the navigator tells you how many days to expect.
+- **Better ships from your ruler** (Balance): each new title from Squire on brings you a good ship. Ask for it in the Palace, then fetch it in the Harbor.
+- **A head start when you flee** (Balance): nobody attacks you for a day after you flee or surrender.
+- **Start screen:** "Start modern" asks the first time if you want the balance changes, and "Start original" asks if you really want no fixes and no better controls.
+- **Date and time formats** follow your browser's language. You can change them in the settings under Visuals.
+- **3 more fixes:** Auto Sail no longer gets stuck at coasts, stories no longer replace items that you carry, and the Duchess no longer takes Pietro's money.
+
 ## 2026-12-28
 
 - **CD soundtrack:** if you have it as MP3 files, `npm run music` adds it, and it plays in place of the FM music. Sound effects stay as they were.

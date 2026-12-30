@@ -2,7 +2,7 @@
 // from one navigation point to the next, meets others and fights them; in the loaded piece of the map it sails from cell to cell while the hero is at
 // sea.
 import { g } from "../../gen/globals.ts";
-import type { PersonId } from "../../gen/ids.ts";
+import type { FleetId, PersonId } from "../../gen/ids.ts";
 import { FLEET_PIRATE_FIRST, FLEETS, ID_NONE } from "../../gen/limits.ts";
 import { type Fleet, WorldPos } from "../../gen/types.ts";
 import { int_abs, rand_n } from "../../kl/math.ts";
@@ -12,13 +12,18 @@ import { fleet_ptr, person_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
 import { commanders_nation } from "../port/controller.ts";
 import { wanted_day } from "../port/hunts.ts";
+import { sails_unseen } from "../sea/fleet_courses.ts";
+import { chase_day, looks_for_pirates, rests_from_chase } from "./chases.ts";
+import { joins_merchant, takes_escort_along, waits_for_escort } from "./escorts.ts";
 import { fleet_auto_battle } from "./fleet_battle.ts";
-import { destination, fleet_of, FleetFlag, FleetKind, forget_route, kind_of, Order, nation_of, position, RouteFlag, set_place } from "./fleets.ts";
+import { destination, finds_its_port, fleet_of, FleetFlag, FleetKind, forget_route, goes_by_course, is_free_pirate, is_hunting, is_livelier, kind_of, Order, nation_of, position, RouteFlag, set_place, tiles_apart } from "./fleets.ts";
 import { fleet_ai_in_port, npc_arrive_port } from "./in_port.ts";
 import { LAST_PLACE, sea_block_blocked, sea_in_loaded_window, WINDOW, WORLD_HEIGHT, WORLD_WIDTH } from "./local_route.ts";
+import { escort_day, patrol_day, patrol_defends, patrols } from "./nation_fleets.ts";
 import { along_line, far_goal, nav_at_target, nav_route_state, nearest_in_window, next_goal, wants_out } from "./navigation.ts";
 import { go_home, is_hero_noble, npc_assign_fleet_objective } from "./orders.ts";
 import { EXISTS } from "./persons.ts";
+import { pirate_day } from "./pirates_at_sea.ts";
 
 // person_t.traits
 const PATIENT = 0x20; // hunts for longer
@@ -30,9 +35,14 @@ export function follow(fleet: Fleet): void {
     forget_route(fleet, sea_in_loaded_window(position(fleet)) !== 0);
 }
 
+const NEAR_BY = 120, NEAR_PREY = 40; // tiles
+/** Option `livelier_seas`: is this escort not far from its merchant any more, or a pirate from his prey? Then it hears of him every day. */
+const is_near_him = (id: FleetId, fleet: Fleet): boolean =>
+    ((is_livelier(id) && fleet.mission === Order.guard_fleet) || is_free_pirate(id)) && tiles_apart(fleet, fleet_of(fleet.target)) <= (is_free_pirate(id) ? NEAR_PREY : NEAR_BY);
+
 /**
  * A fleet that follows somebody finds out where he is now: every day in the loaded piece of the map, else every fourth day. If he has no fleet any
- * more, it goes home.
+ * more, it goes home. Option `livelier_seas`: an escort that is near its merchant and a pirate near his prey every day.
  * @addr 0FC4:A70E
  */
 export function npc_pursuit_refresh(fleet: Fleet): void {
@@ -43,7 +53,7 @@ export function npc_pursuit_refresh(fleet: Fleet): void {
     const person = person_ptr(fleet.target);
     if ((person.nation_flags & EXISTS) === 0 || person.fleet === ID_NONE) {
         go_home(fleet);
-    } else if (sea_in_loaded_window(position(fleet)) !== 0 || rand_n(4) === 0) {
+    } else if (sea_in_loaded_window(position(fleet)) !== 0 || is_near_him(g.fleet_skip, fleet) || rand_n(4) === 0) {
         follow(fleet);
     }
 }
@@ -92,7 +102,7 @@ function finds_prey(fleet: Fleet): void {
 
 /**
  * A fleet may change its mind: hunters give up, guards defend their nation (only in those turns that come every four hours), and pirates find
- * somebody better. Merchants never do, nor do fleets of a story.
+ * somebody better. Merchants never do, nor do fleets of a story. Option `livelier_seas`: of the guards only patrols do it, every day, and only for somebody near by.
  * @addr 0FC4:A4DB
  */
 export function fleet_ai_retarget(fleet: Fleet): void {
@@ -108,7 +118,11 @@ export function fleet_ai_retarget(fleet: Fleet): void {
                 break;
             case Order.guard_fleet:
             case Order.guard_port:
-                if (urem16(g.time_tick, 12) === 0) {
+                if (is_livelier(g.fleet_skip)) {
+                    if (patrols(g.fleet_skip)) {
+                        patrol_defends(g.fleet_skip, fleet);
+                    }
+                } else if (urem16(g.time_tick, 12) === 0) {
                     defends_nation(fleet);
                 }
                 break;
@@ -228,6 +242,30 @@ function enter_window(fleet: Fleet, target: WorldPos): [s16, s16] {
 }
 
 /**
+ * Out of the hero's sight a fleet has come to where it was going. Robbers wait there for some days, with option `livelier_seas` as long as they like, see world/pirates_at_sea.ts; who follows somebody looks where he is now.
+ */
+export function comes_to_destination(fleet: Fleet): void {
+    switch (fleet.mission) {
+        case Order.attack_merchants:
+            if (!is_free_pirate(g.fleet_skip) && rand_n(10) === 0) {
+                go_home(fleet);
+            }
+            break;
+        case Order.hunt:
+        case Order.hunt_2:
+        case Order.hunt_for_good:
+        case Order.guard_fleet:
+        case Order.meet_hero:
+            follow(fleet);
+            fleet.flags &= ~(FleetFlag.in_port | FleetFlag.arrived) & 0xFF;
+            joins_merchant(g.fleet_skip, true);
+            break;
+        default:
+            npc_arrive_port(fleet);
+    }
+}
+
+/**
  * A fleet's way of a day out of sight: it is at once where it sails to. If that is in the loaded piece of the map, only at its edge. If it's the
  * destination, the fleet does what it has to do there.
  * @addr 0FC4:A216
@@ -237,23 +275,7 @@ export function fleet_jump_waypoint(target: WorldPos, fleet: Fleet): void {
     fleet.x = u16(irem16(s16(x + WORLD_WIDTH), WORLD_WIDTH));
     fleet.y = u16(irem16(s16(y + WORLD_HEIGHT), WORLD_HEIGHT));
     if (nav_at_target(destination(fleet), position(fleet)) !== 0) {
-        switch (fleet.mission) {
-            case Order.attack_merchants:
-                if (rand_n(10) === 0) {
-                    go_home(fleet);
-                }
-                break;
-            case Order.hunt:
-            case Order.hunt_2:
-            case Order.hunt_for_good:
-            case Order.guard_fleet:
-            case Order.meet_hero:
-                follow(fleet);
-                fleet.flags &= ~(FleetFlag.in_port | FleetFlag.arrived) & 0xFF;
-                break;
-            default:
-                npc_arrive_port(fleet);
-        }
+        comes_to_destination(fleet);
     }
     if (sea_in_loaded_window(position(fleet)) !== 0) {
         nav_route_state(fleet);
@@ -270,6 +292,12 @@ export function jump_on(fleet: Fleet): void {
 }
 
 // ------------------------------------------------------------ the day
+/** Option `livelier_seas`: nobody can attack a hero without a title, so a fleet of a nation that is after him when he loses it sails home. For pirates see is_in_reach in world/pirates_at_sea.ts. */
+function lets_hero_go(id: FleetId, fleet: Fleet): void {
+    if (is_livelier(id) && is_hunting(fleet) && fleet.target === g.hero_id && !is_hero_noble()) {
+        go_home(fleet);
+    }
+}
 /** Was the fleet in a port the whole day? */
 function stays_in_port(fleet: Fleet): boolean {
     if ((fleet.flags & FleetFlag.in_port) === 0) {
@@ -281,21 +309,45 @@ function stays_in_port(fleet: Fleet): boolean {
 
 /**
  * The turn of one fleet, once a day. The hero's does nothing here, nor do those without a commander. At sea those in the loaded piece of the map sail
- * by themselves; this only tells them to look for their waypoint. Options `guild_jobs` and `royal_missions`: whoever the hero has to beat stays at sea.
+ * by themselves; this only tells them to look for their waypoint. Options `guild_jobs` and `royal_missions`: whoever the hero has to beat stays at sea. Option `livelier_seas`: the others don't jump, they sail, and those of the nations and the pirates
+ * have more to do, see world/nation_fleets.ts and world/pirates_at_sea.ts.
  * @addr 0FC4:AC54
  */
 export function fleet_ai_daily(fleet: Fleet): void {
     if ((fleet.flags & FleetFlag.active) === 0) {
         return;
     }
+    takes_escort_along(g.fleet_skip, () => fleet_day(fleet));
+}
+function fleet_day(fleet: Fleet): void {
     if (kind_of(g.fleet_skip) !== 0 && (fleet.flags & FleetFlag.story) === 0) {
         wanted_day(fleet);
+    }
+    rests_from_chase(g.fleet_skip);
+    if (escort_day(g.fleet_skip, fleet)) {
+        if (sea_in_loaded_window(position(fleet)) === 0) {
+            looks_for_pirates(g.fleet_skip, fleet);
+        }
+        return;
+    }
+    if ((fleet.flags & FleetFlag.in_port) === 0 && waits_for_escort(g.fleet_skip)) {
+        return;
+    }
+    finds_its_port(fleet);
+    lets_hero_go(g.fleet_skip, fleet);
+    if (pirate_day(g.fleet_skip, fleet)) {
+        return;
+    }
+    if (patrol_day(g.fleet_skip, fleet)) {
+        patrol_defends(g.fleet_skip, fleet);
+        looks_for_pirates(g.fleet_skip, fleet);
+        return;
     }
     if (g.cur_port === ID_NONE && sea_in_loaded_window(position(fleet)) !== 0) {
         fleet.route.flags |= RouteFlag.to_waypoint;
         return;
     }
-    if (fleet.p === g.hero_fleet.p) {
+    if (fleet.p === g.hero_fleet.p || chase_day(g.fleet_skip, fleet)) {
         return;
     }
     npc_pursuit_refresh(fleet);
@@ -305,7 +357,12 @@ export function fleet_ai_daily(fleet: Fleet): void {
         if (sea_in_loaded_window(position(fleet_of(met))) === 0) {
             fleet_auto_battle(met, fleet);
         }
-    } else if (!stays_in_port(fleet) && nav_route_state(fleet) !== 0) {
-        jump_on(fleet);
+    } else if (!stays_in_port(fleet)) {
+        if (goes_by_course(fleet)) {
+            sails_unseen(fleet);
+        } else if (nav_route_state(fleet) !== 0) {
+            jump_on(fleet);
+        }
     }
+    looks_for_pirates(g.fleet_skip, fleet);
 }

@@ -13,6 +13,7 @@ import { fame_ptr, nation_ptr, port_economy_ptr, port_ptr } from "../core/tables
 import { opt } from "../options.ts";
 import { CONTROLLER, own_nation } from "../port/controller.ts";
 import { Aid } from "../port/palace.ts";
+import { ruler_ships } from "../port/ruler_ships.ts";
 
 const PIRATES: NationId = NATION_NONE;
 const PLAYER: NationId = 7; // nation_t.enemy: the hero himself
@@ -185,6 +186,22 @@ const INSTEAD: readonly u8[] = [
 ];
 
 /**
+ * Option `livelier_seas`: all ports where the nation's policy sends merchants this month and `is_right` is true, in the order in which they are asked; if there are none, those of the policy that comes in its place.
+ * Undefined: none at all.
+ */
+export function ports_for_merchants(id: NationId, is_right: (port: PortId) => boolean): PortId[] | undefined {
+    const nation = nation_ptr(id), asked: u8[] = [];
+    for (let policy = nation.policy; !asked.includes(policy); policy = INSTEAD[policy]!) {
+        const ports = Array.from({ length: PORT_ECONOMY.count }, (_, port) => u8(port)).filter((port) => is_right(port) && PORT_TESTS[policy]!(id, port, nation, port_ptr(port)) !== 0);
+        if (ports.length > 0) {
+            return ports;
+        }
+        asked.push(policy);
+    }
+    return undefined;
+}
+
+/**
  * The port that the merchants of a nation go to next month. The ports are asked in turn, and each that is right has a chance of 1 in 5. Option `hidden_ports_unmentioned`: a
  * port that the hero's story hides is never right, so no chance is drawn for it.
  * @addr 0FC4:7E11
@@ -332,7 +349,8 @@ const AID_MOST = 100;
 
 /**
  * What the rulers are ready to give the hero at Gold Aid and Ship Aid: each month more, if the nation likes him, depending on his title and the
- * nation's power. Who doesn't like him any more takes it back.
+ * nation's power. Who doesn't like him any more takes it back. Option `ruler_ships`: nobody hands out these ships then, but they are counted all the same. Those for his titles are gone if his own
+ * nation doesn't like him any more, or if he serves none.
  * @addr 0FC4:892C
  */
 export function nation_monthly_royal_aid(): void {
@@ -353,5 +371,9 @@ export function nation_monthly_royal_aid(): void {
             nation.set_aid(Aid.ship_type, ID_NONE);
             nation.set_aid(Aid.ships, 0);
         }
+    }
+    const own = own_nation();
+    if (own >= PIRATES || fame.nation_fame(own) < ENEMY) {
+        ruler_ships.lose();
     }
 }

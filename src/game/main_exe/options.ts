@@ -770,7 +770,7 @@ export const opt = {
         return on.has("items_sorted");
     },
     /**
-     * **Convenience: a 24-hour clock.**
+     * **Format: a 24-hour clock.** On the page it is at first as the browser's locale has it (src/shell/locale.ts).
      * - Off (original): the panel left of a town says " 8:00 A.M" and " 8:00 P.M", the Pocket Watch "8:00 AM" (and, with its own mistakes, "PM" from 8 o'clock in the morning on).
      * - On: "08:00" and "20:00", in both places. The Pocket Watch's minutes stay as they are (see `pocket_watch_time`); in a battle the time is in 24 hours already.
      * - Side effects: none.
@@ -780,7 +780,7 @@ export const opt = {
         return on.has("clock_24h");
     },
     /**
-     * **Convenience: dates as day.month.year.**
+     * **Format: dates as day.month.year.** On the page it is at first as the browser's locale has it (src/shell/locale.ts).
      * - Off (original): the journal writes the date of each entry as month/day/year: " 5/17/1522".
      * - On: "17.05.1522". Dates with the name of the month ("May.17", "May. 17 1522", "May/17/1522", "on Jul 5, 1522") stay as they are.
      * - Side effects: none.
@@ -960,7 +960,7 @@ export const opt = {
      *   in battles, and both with the weather. A chief navigator's Navigation Level counts for nothing. Nobody but captains learns from a battle. Negotiation only helps in the Market, and only the
      *   hero's own.
      * - On:
-     *   - Chief navigator: Auto Sail needs his Celestial Navigation or the hero's own. Only he warns of bad weather, and only his Luck keeps it away beside the hero's. He learns navigation twice as fast,
+     *   - Chief navigator: Auto Sail needs his Celestial Navigation; the hero's own doesn't count. Only he warns of bad weather, and only his Luck keeps it away beside the hero's. He learns navigation twice as fast,
      *     in place of the first mate. On the hero's own ship his Navigation Level counts if it's higher, but at most `LEVELS_ABOVE` (5) levels above the hero's: for its speed, in storms, and when the
      *     hero flees from attackers.
      *   - First mate: only he helps in battles on the hero's own ship, and he gets the battle experience that the hero gets there. His Luck and Navigation Level count beside the hero's when rats may
@@ -971,6 +971,57 @@ export const opt = {
      */
     get mate_jobs(): boolean {
         return on.has("mate_jobs");
+    },
+    /**
+     * **Balance: a head start for a hero who flees.**
+     * - Off (original): a fleet from which the hero has fled turns around in one case of three. Else it attacks him again in the next step of the time, if it's still day: often three or four times in a row.
+     *   Those of a story, and some others that never give up, always do, also after he has given up.
+     * - On: for a day (`HEAD_START`, 72 steps of the time) after he has fled or given up nobody attacks him, and the fleet from which he got away stays where it was if it goes on hunting him. Then it looks
+     *   for him again.
+     * - Side effects: other random numbers come up. Stories' fleets attack a day later, too.
+     * - Takes effect: the next time that the hero flees. What is left of the day is kept in saved games; the DOS game can still load them, and doesn't know of it.
+     */
+    get flee_head_start(): boolean {
+        return on.has("flee_head_start");
+    },
+    /**
+     * **Balance: how well Auto Sail finds its way goes by the navigator.**
+     * - Off (original): everybody sails the same way, over a net of navigation points, most of them along the coasts, and only over those where the hero has been. None lie across the Atlantic, so Lisbon to
+     *   Havana goes by Greenland and takes three times as long as straight across. Wind and current don't count.
+     * - On: whoever sets the course (the first mate, or with `mate_jobs` the chief navigator) is on level 1 to 5 by (Seamanship + Knowledge) / 2 + Navigation Level, of which at most
+     *   `PILOT_LEVELS_COUNT` (10) count (`PILOT_LEVELS`). Up to level 3 he sails from port to port, past those that the hero knows, without calling at them; how far apart they can be, and how
+     *   wrong he is about which way is shorter, goes by his level. He is wrong in the same way each time. From level 2 on he also follows coasts without ports; from level 4 on he crosses the open sea,
+     *   not too far from the ports, and uses the usual winds and the currents; on level 5 there are no limits. Of all ways, also the original's, he takes the quickest, so nobody is slower than in the original. He
+     *   only sails where the hero's world map shows the sea, else he says that it shows no way. When the port is chosen he says how many days he expects; the worse he is, the more hopeful. If the
+     *   food or the water doesn't last that long, the first mate says so, and the player can stay where he is.
+     * - Side effects: after loading a game that was saved at sea, the course is set again from there. The DOS game looks for a way of its own then. A fleet that comes along somewhere else meets others.
+     * - Takes effect: with the next Auto Sail; switched off, the fleet goes on over the navigation points.
+     */
+    get navigator_routes(): boolean {
+        return on.has("navigator_routes");
+    },
+    /**
+     * **Balance: the computer's fleets sail.**
+     * - Off (original): out of the hero's sight a fleet jumps to its next navigation point once a day, 27 tiles on average, whatever ship and wind. Only within some 24 to 48 tiles around him it sails, and a pursuer whom he
+     *   outruns is back at the edge of that piece of the sea at its next turn. Battles between them happen only by day, but each fleet has its turn at the same time each day, most of them at night: so pirates
+     *   and the fleets of Portugal and half of Spain never fight out of his sight.
+     * - On: they sail along courses of their own, as fast as their ships, their captain and the usual wind allow, in his sight and out of it. Each captain plans like a navigator with `navigator_routes`
+     *   (`PILOT_LEVELS`), whether that is on or not, but he knows the whole sea and all ports, and those of merchants have `MERCHANTS_KNOW_MORE` (20) points on top. Whoever follows somebody hears where he is as
+     *   in the original. Who goes home sails home: in a new game the original sends each fleet to another port first, and from there it's at home at once. Out of his sight all of them can fight at any time.
+     *   **All fleets of the six nations are at sea at once**, not two merchants and one of each other kind, and lie in port a third as long. Each merchant has a port of his own; those with good ships cross the
+     *   ocean, always about nine to the Caribbean and three to India (`OCEAN_TRADES`), the others stay in Europe. Two of each nation's war fleets escort merchants, side by side with them; these merchants are rich
+     *   (`RICH_GOLD`, `RICH_GOODS`). One or two patrol in front of the nation's ports and help merchants who are hunted, the others hunt as the nation's policy says. Any war fleet goes after a pirate whom it sees
+     *   near by, and mostly doesn't catch him (`CHASE`). After some trades or won battles one ship of a fleet gets a step better (`BETTER_SHIP`, `WAYS_UP`).
+     *   **The pirates have a home port each** (`PIRATE_HOMES`). They hunt merchants, and a hero with a title, in the waters around it (`PIRATES`), and let them go outside. Nobody hunts a hero without a title, and pirates with
+     *   much better ships than his seldom or never do (`HERO_AS_PREY`). One of the two of Algiers at a time also follows him anywhere, as in the original. A pirate who sees stronger war fleets flees and has lost his prey.
+     *   After a robbery or a defeat he stays in port for `LIES_LOW` days (60). A robbed merchant loses a fifth of his gold and goods. Two of Tunis take turns to raid a part of the world without pirates (`RAIDS`).
+     * - Side effects: other random numbers come up. Fleets of a story, and whoever the Guild or the ruler wants beaten, go on as in the original. Only a part of what the merchants do counts for a port
+     *   (`MERCHANTS_COUNT_IN`) and of the battles for the friendship between two nations (`BATTLES_COUNT_IN`), those with pirates not at all, so that both change about as fast as in the original.
+     * - Takes effect: at each fleet's next turn, within a day; after loading a game, too, because the courses aren't in it. What the fleets have to remember is kept with the saved game. The DOS game and the option
+     *   switched off go on from wherever the fleets are.
+     */
+    get livelier_seas(): boolean {
+        return on.has("livelier_seas");
     },
     /**
      * **Balance: a Market has only so much gold a month.**
@@ -1059,6 +1110,21 @@ export const opt = {
      */
     get royal_missions(): boolean {
         return on.has("royal_missions");
+    },
+    /**
+     * **Balance: a good ship from the ruler for each new title.**
+     * - Off (original): the ruler of each nation that likes the hero has some more ships for him each month, at most `min(title x power of the nation / 4000, 10)`, all of a type from Hansa Cog to Brigantine by the same
+     *   number. Palace > Ship hands them out one by one: each waits at the Shipyard there, with 90 % of its durability.
+     * - On: each title from Squire on brings one ship, eight in a game, whichever ruler he serves (`RULER_SHIPS` in shared/rules.ts). Its tier goes by the title, its type by his greatest fame. If all ships of his fleet
+     *   are better, it's of the tier of the worst one, but at most of `RULER_RAISES_TO` (4), and never of a lower tier than the last one that he got. The first of two titles with the same ships has a hull of Beech
+     *   (100 % durability), the other one of Copper (120 %). He has to ask for it with Palace > Ship; of several the one for the lowest title comes first. It goes into the dock of the Harbor there, so he needs neither
+     *   a mate nor a place in the fleet, and fetches it with Moor. Without room in the dock it goes on waiting. What he hasn't asked for is gone at the end of a month in which his nation likes him less than 70.
+     * - Side effects: for which titles a ship still waits is kept behind the ten slots of KOUKAI2.DAT, with the option off, too, so that no title brings a second one; a game saved by the DOS game has forgotten it.
+     *   A ship in the dock is in the original's own tables. The ships of the original are counted on every month, but not handed out.
+     * - Takes effect: at once. In the middle of a game the present title brings a ship, the ones before it don't. Switched off, the original's ships are there again; those for the titles wait until it's on again.
+     */
+    get ruler_ships(): boolean {
+        return on.has("ruler_ships");
     },
     /**
      * **Balance: whoever owes the bank too much is shut out.**
@@ -1695,6 +1761,18 @@ export const opt = {
         return on.has("auto_sail_no_way");
     },
     /**
+     * **Bug fix: Auto Sail gets stuck at some coasts.**
+     * - Off (original): the fleet steers straight for its next goal, and tries again and again if a turn or a current has brought it to where a coast is in between. At some places it does so for ever, e.g. off
+     *   Newfoundland, on every voyage from the Caribbean to Europe. And where the way around a coast leaves the square of 72 x 72 tiles that the game looks at, it finds none and stops: south of
+     *   Australia, off the Antarctic, below Belgrade. Of the voyages between two ports by chance about one in six never ends.
+     * - On: it looks for another way as soon as there is land in front of its goal, also outside of that square.
+     * - Side effects: on such a voyage the fleet is somewhere else than in the original, so other random numbers come up. The fleets of the computer still sail as in the original.
+     * - Takes effect: with the next step of Auto Sail, or on the way to a place chosen with Set Destination. A fleet that is stuck goes on.
+     */
+    get auto_sail_stuck(): boolean {
+        return on.has("auto_sail_stuck");
+    },
+    /**
      * **Bug fix: the speed of ships with much cargo.**
      * - Off (original): a ship sails the slower the fuller it is, but with more than 327 units on board (cargo, sailors and guns) the game's number gets too large, and the
      *   ship nearly always sails as if it was almost empty. The same happens if it carries more than 1.8 times what it can.
@@ -1895,6 +1973,30 @@ export const opt = {
         return on.has("own_story_first");
     },
     /**
+     * **Bug fix: stories that take the hero's items.**
+     * - Off (original): some gifts come onto a fixed place among the hero's items, whatever is there. In Joao's story that is his mother's Aqua Tiara and the Rapier in Lisbon's Item Shop, in Catalina's
+     *   the Saber, in Otto's the king's three gifts, in Pietro's the Duchess's Sextant and Telescope, in Ali's the Cat. Who has bought something before can lose it. And who has 20 items when Pietro
+     *   brings Poseidon's Staff to Massawa has to give him the last one for it, even an armour that he wears.
+     * - On: if its place is taken, a gift goes onto a free one; without any free place it is left out, and so is a weapon or an armour that he has already. Pietro waits with the staff until the hero has a
+     *   free place: he says so in every building of Massawa, and the building opens as always. Who has nothing that a shop would take or that can be used up still makes the exchange, but for what he
+     *   needs least: a Tax Permit, the map of a treasure that is dug up, or a Letter of Marque.
+     * - Side effects: none.
+     * - Takes effect: with the next gift.
+     */
+    get story_gifts(): boolean {
+        return on.has("story_gifts");
+    },
+    /**
+     * **Bug fix: the Duchess takes Pietro's money.**
+     * - Off (original): when the Duchess in Lisbon hires Pietro, his gold is set to 5,000, even if he has more, and his bank account to 0: that pays off his debt, but savings are gone, too.
+     * - On: he gets what is missing to 5,000 gold, and keeps what he has if that is more. His debt is paid off, his savings stay.
+     * - Side effects: the same for Ernst when Mercator hires him, right at the beginning of his story.
+     * - Takes effect: when he meets her.
+     */
+    get duchess_gold(): boolean {
+        return on.has("duchess_gold");
+    },
+    /**
      * **Bug fix: Ali without a title in Istanbul.**
      * - Off (original): in one part of Ali's story the Sultan sends for him, and until he has been there every door of Istanbul turns him away, the Harbor, too. But the guard of the Palace only lets
      *   a hero in who has a title, or for whom his own ruler has a mission. If Ali has just lost his title, or serves another ruler without one, he can't leave the city any more.
@@ -2035,10 +2137,10 @@ export type OptionId = keyof typeof opt;
 
 /**
  * What the player reads beside the switch of each option: its name, and what happens when it is on. `kind`: it concerns the keyboard or the mouse, makes something easier, changes the
- * balance of the game, or only its picture; all others correct mistakes of the original. An "experiment" is only for the trading bot: the page doesn't show it.
- * Fixes and conveniences also say what happens without them, in the original: `off`. The page shows "Off: ..." and "On: ...", so neither sentence repeats these words.
+ * balance of the game, or only its picture; a "format" is how it writes times and dates; all others correct mistakes of the original. An "experiment" is only for the trading bot: the page doesn't
+ * show it. Fixes, conveniences and formats also say what happens without them, in the original: `off`. The page shows "Off: ..." and "On: ...", so neither sentence repeats these words.
  */
-export type OptionText = { readonly title: string; readonly on: string } & ({ readonly off: string; readonly kind?: "convenience" }
+export type OptionText = { readonly title: string; readonly on: string } & ({ readonly off: string; readonly kind?: "convenience" | "format" }
     | { readonly off?: never; readonly kind: "keyboard" | "mouse" | "balance" | "picture" | "experiment" });
 
 /** OptionText of each option. */
@@ -2393,13 +2495,13 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
         title: "24-hour clock",
         off: "8:00 P.M.",
         on: "20:00.",
-        kind: "convenience",
+        kind: "format",
     },
     date_dmy: {
         title: "Dates as day.month.year",
         off: "5/17/1522 in the journal.",
         on: "17.05.1522.",
-        kind: "convenience",
+        kind: "format",
     },
     charted_share: {
         title: "How much of the world is charted",
@@ -2481,6 +2583,21 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
         on: "Your Chief Navigator sails: Auto Sail, the weather, and a faster ship for you. Your First Mate fights at your side, learns from it, and helps against rats and scurvy. The Bookkeeper's Negotiation (and yours) works in Markets and makes ships cheaper.",
         kind: "balance",
     },
+    flee_head_start: {
+        title: "A head start when you flee",
+        on: "After you flee or surrender, nobody attacks you for a day. Your pursuer loses sight of you and has to find you again.",
+        kind: "balance",
+    },
+    navigator_routes: {
+        title: "Better Auto Sail",
+        on: "On Auto Sail a poor navigator goes from port to port, a good one straight across the ocean with the winds. Your world map has to show the sea in between. The navigator says how many days it should take, and your First Mate warns you if the supplies are too low for that.",
+        kind: "balance",
+    },
+    livelier_seas: {
+        title: "Livelier seas",
+        on: "Many more fleets are at sea, and they really sail to where they are going. Merchants with an escort are rich. Pirates hunt near their home ports, flee from stronger war fleets, and go after you only if you have a title.",
+        kind: "balance",
+    },
     market_purse: {
         title: "Markets run out of gold",
         on: "Each market has a limited amount of gold for purchases every month (based on the town's Economy), both total and for separate goods categories.",
@@ -2494,6 +2611,11 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
     royal_missions: {
         title: "Better missions from your ruler",
         on: "Similar to Better Guild jobs - more interesting and complex jobs. It also allows you one refusal per year without punishment.",
+        kind: "balance",
+    },
+    ruler_ships: {
+        title: "Better ships from your ruler",
+        on: "Each new title from Squire on brings you a ship from your ruler, a better one the higher the title. Ask for it in the Palace with Ship, then fetch it in the Harbor with Moor.",
         kind: "balance",
     },
     too_much_debt: {
@@ -2781,6 +2903,11 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
         off: "If your first mate knows no way, he sails off in a wrong direction.",
         on: "The fleet stays where it is.",
     },
+    auto_sail_stuck: {
+        title: "Auto Sail around coasts",
+        off: "The fleet can get stuck at a coast, and never arrives.",
+        on: "It finds its way around.",
+    },
     cargo_speed_wrap: {
         title: "Ships with much cargo",
         off: "With more than 327 units a ship is as fast as an empty one.",
@@ -2850,6 +2977,16 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
         title: "A job that locks you in a port",
         off: "Where a job or a mission has something to say in a building, your own story waits. In five places it then never goes on, and the Harbor doesn't let you leave.",
         on: "Your own story comes first, and the job waits for your next visit.",
+    },
+    story_gifts: {
+        title: "Stories that take your items",
+        off: "A gift can replace something that you carry. For Poseidon's Staff Joao loses the last of his 20 items, even an armour that he wears.",
+        on: "Gifts go onto a free place, and with 20 items Pietro waits with the staff until you have room.",
+    },
+    duchess_gold: {
+        title: "The Duchess and Pietro's money",
+        off: "When she hires him, his gold becomes 5,000, even if he has more, and savings in the bank are gone.",
+        on: "She gives him what is missing to 5,000 gold. He keeps everything that he has.",
     },
     story_opens_palace: {
         title: "Ali without a title in Istanbul",
@@ -2956,7 +3093,7 @@ export const FIX_GROUPS: readonly FixGroup[] = [
     },
     {
         title: "Sailing",
-        main: ["cargo_speed_wrap", "wind_reroll_every_tick", "crew_loss_negative", "shore_plunder_charm"],
+        main: ["auto_sail_stuck", "cargo_speed_wrap", "wind_reroll_every_tick", "crew_loss_negative", "shore_plunder_charm"],
         small: ["auto_sail_no_way", "port_destination_tiles", "chart_far_south", "ashore_after_card", "view_speed", "panel_power_tacking", "sprites_after_menu", "missing_ship_name", "storm_sound_lost"],
     },
     {
@@ -2971,8 +3108,8 @@ export const FIX_GROUPS: readonly FixGroup[] = [
     },
     {
         title: "People and stories",
-        main: ["halved_fame", "debtor_named_first", "snr_e9_flag_clear", "hidden_ports_unmentioned", "rumor_villages", "rumor_fake_kept", "treat_rumor_wrap", "false_rumor_south", "january_jobs", "jobs_while_ruler_waits", "discovery_mission_left", "treasure_search_ends"],
-        small: ["own_story_first", "catalina_ending_pirates", "story_opens_palace", "item_shop_night_greeting", "waitress_far_goods", "treasure_map_once", "job_person_exists", "waitress_job_texts", "fortune_duke_rank", "snr_e7_negative_gold", "book_page_wait"],
+        main: ["halved_fame", "story_gifts", "debtor_named_first", "snr_e9_flag_clear", "hidden_ports_unmentioned", "rumor_villages", "rumor_fake_kept", "treat_rumor_wrap", "false_rumor_south", "january_jobs", "jobs_while_ruler_waits", "discovery_mission_left", "treasure_search_ends"],
+        small: ["own_story_first", "duchess_gold", "catalina_ending_pirates", "story_opens_palace", "item_shop_night_greeting", "waitress_far_goods", "treasure_map_once", "job_person_exists", "waitress_job_texts", "fortune_duke_rank", "snr_e7_negative_gold", "book_page_wait"],
     },
     {
         title: "Time, items and texts",
@@ -2990,7 +3127,7 @@ export interface ConvenienceGroup {
 /** Each of them once, but for `auto_save`, which is with the saved games. */
 export const CONVENIENCE_GROUPS: readonly ConvenienceGroup[] = [
     { title: "Number pad", options: ["number_pad_enter", "pad_present_amount", "pad_bookkeeper_offer", "pad_last_bet"] },
-    { title: "Menus, lists and dates", options: ["menus_remember", "items_sorted", "clock_24h", "date_dmy"] },
+    { title: "Menus and lists", options: ["menus_remember", "items_sorted"] },
     { title: "Trade and jobs", options: ["market_rate_one_page", "bookkeeper_two_ports", "job_goods_hint", "journal_jobs"] },
     { title: "Ships and mates", options: ["figurehead_question", "captains_without_jobs", "lookouts_shown_red"] },
     { title: "Sailing and maps", options: ["auto_sail_by_name", "village_destination", "chart_port_names", "map_scroll", "wheel_position"] },

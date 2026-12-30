@@ -3,29 +3,41 @@
 import { g } from "../../gen/globals.ts";
 import type { FleetId, NationId, PersonId, PortId } from "../../gen/ids.ts";
 import { FLEET_PIRATE_FIRST, FLEETS_PER_NATION, ID_NONE } from "../../gen/limits.ts";
-import { type Fleet, WorldPos } from "../../gen/types.ts";
+import { type Fleet, type Nation, WorldPos } from "../../gen/types.ts";
 import { rand_n } from "../../kl/math.ts";
 import { withBuffer } from "../../machine/stack.ts";
-import { type s16, type u16, u8, shr16 } from "../../x86/int.ts";
+import { LIES_LOW, PORT_DAYS_PART } from "../../shared/rules.ts";
+import { type s16, type u16, u8, shr16, udiv16 } from "../../x86/int.ts";
 import { fame_ptr, fleet_ptr, nation_ptr, person_ptr, port_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
 import { own_nation } from "../port/controller.ts";
-import { destination, FleetFlag, FleetKind, forget_route, kind_of, Order, nation_of, type Place, position, set_place } from "./fleets.ts";
+import { fleet_careers } from "./fleet_careers.ts";
+import { destination, finds_its_port, FleetFlag, FleetKind, forget_route, is_free_pirate, is_livelier, kind_of, Order, nation_of, type Place, position, set_place } from "./fleets.ts";
 import { nav_water_beside_port, PLACES_BESIDE_PORT, sea_in_loaded_window } from "./local_route.ts";
 import { Policy } from "./nations.ts";
 
 const PLAYER = 7; // nation_t.enemy: the hero himself
 const WAIT = 5; // days
+/** So many days in a port as in the original, or with option `livelier_seas` a part of them, and for a pirate who lies low many more. */
+export function days_in_port(id: FleetId, days: u8): u8 {
+    if (is_free_pirate(id) && fleet_careers.of(id).lies_low) {
+        return LIES_LOW;
+    }
+    return is_livelier(id) || is_free_pirate(id) ? u8(udiv16(days + PORT_DAYS_PART - 1, PORT_DAYS_PART)) : days;
+}
 
 /** For npc_assign_port_objective and npc_assign_fleet_objective: only the destination is new, not what the fleet has to do. */
 const SAME_ORDER = 0xFF; // not a table size
 
 /**
  * Must the fleet g.fleet_skip stay at home, because enough of its kind are under way? Two fleets of merchants of each nation can be at sea at the
- * same time, and one of each other kind. One that was destroyed at sea still counts until it gets a new commander. 1 = yes.
+ * same time, and one of each other kind. One that was destroyed at sea still counts until it gets a new commander. 1 = yes. Option `livelier_seas`: all of the nations' fleets can, and the pirates, too.
  * @addr 2DFF:5E2E
  */
 export function npc_category_guard(): s16 {
+    if (is_livelier(g.fleet_skip) || is_free_pirate(g.fleet_skip)) {
+        return 0;
+    }
     const kind = kind_of(g.fleet_skip);
     const [first, end, most]: [u8, u8, u8] = kind >= FleetKind.merchants && kind < FleetKind.convoy ? [FleetKind.merchants, FleetKind.convoy, 2]
         : kind < FleetKind.voyaging ? [FleetKind.convoy, FleetKind.voyaging, 1] : [FleetKind.voyaging, FLEETS_PER_NATION, 1];
@@ -38,11 +50,12 @@ export function npc_category_guard(): s16 {
     return under_way >= most ? 1 : 0;
 }
 
-/** The fleet can't leave: it has to go home, or stay there, and tries again in five days. It keeps its old course. */
+/** The fleet can't leave: it has to go home, or stay there, and tries again in five days. It keeps its old course, see finds_its_port. */
 function has_to_wait(fleet: Fleet): void {
     fleet.mission = Order.go_home;
     fleet.target = fleet.home_port;
-    fleet.days = WAIT;
+    fleet.days = days_in_port(g.fleet_skip, WAIT);
+    finds_its_port(fleet);
 }
 
 /** A fleet that leaves a port which the hero can see is put on the water beside it. Returns false if there is none. */
@@ -113,6 +126,15 @@ export function lie_in_wait(fleet: Fleet, port: PortId, place: Place): void {
     sets_out(fleet, Order.lie_in_wait, port, place, is_there);
 }
 
+/** Option `livelier_seas`: a pirate sails to this place at sea and looks for somebody to rob. For the DOS game he is after merchants near the hero, as in the original, and is almost there. */
+export function cruise_to(fleet: Fleet, place: Place): void {
+    if (leaves_port(fleet)) {
+        sets_out(fleet, Order.attack_merchants, g.hero_id, place);
+    } else {
+        has_to_wait(fleet);
+    }
+}
+
 /** Sends a fleet after another one, to attack it or to guard it. If that has no commander, the fleet goes home. @addr 2DFF:5FC9 */
 export function npc_assign_fleet_objective(mission: u8, other: FleetId, fleet: Fleet): void {
     const prey = fleet_ptr(other);
@@ -165,8 +187,13 @@ function hero_or_merchants(nation: NationId): FleetId {
     return fleet === g.hero.fleet ? u8(fleet + rand_n(4) + FleetKind.merchants) : fleet;
 }
 
-/** Which fleet an attack is for: the hero's, or a random one of the nation's enemy. Undefined: the nation attacks nobody this month. */
+/** Which fleet an attack is for, see any_prey. Undefined: the nation attacks nobody this month, or with option `livelier_seas` only the hero, who has no title and can't be attacked. */
 function pick_prey(): FleetId | undefined {
+    const prey = any_prey();
+    return opt.livelier_seas && prey === g.hero.fleet && !is_hero_noble() ? undefined : prey;
+}
+/** The hero's fleet, or a random one of the nation's enemy. */
+function any_prey(): FleetId | undefined {
     const nation = nation_ptr(g.port_fleet_nation);
     const enemy = nation.enemy === PLAYER ? own_nation() : nation.enemy;
     const one_of = (first: u16, count: u16): FleetId => u8(enemy * FLEETS_PER_NATION + rand_n(count) + first);
@@ -217,6 +244,13 @@ export function npc_objective_argument(): void {
     }
 }
 
+/** What the policy of this nation says for a fleet with this number, see Order. */
+export function order_of_policy(id: FleetId, { policy }: Nation): u8 {
+    const kind = kind_of(id);
+    const column = kind >= FleetKind.merchants && kind < FleetKind.convoy ? 8 : kind < FleetKind.voyaging ? 4 : 0;
+    return u8(shr16(g.npc_objective_table(policy), column) & 0x0F);
+}
+
 /**
  * What the fleet g.port_fleet does next, depending on its kind and its nation's policy (see Order). Only fleets that are based in the capital do
  * anything; most pirates aren't, so they only sail out and come home again.
@@ -224,10 +258,5 @@ export function npc_objective_argument(): void {
  */
 export function npc_select_objective(): u16 {
     const nation = nation_ptr(g.port_fleet_nation);
-    if (g.port_fleet.target !== nation.capital_port) {
-        return Order.go_home;
-    }
-    const kind = kind_of(g.fleet_skip);
-    const column = kind >= FleetKind.merchants && kind < FleetKind.convoy ? 8 : kind < FleetKind.voyaging ? 4 : 0;
-    return shr16(g.npc_objective_table(nation.policy), column) & 0x0F;
+    return g.port_fleet.target !== nation.capital_port ? Order.go_home : order_of_policy(g.fleet_skip, nation);
 }

@@ -5,12 +5,15 @@ import { g } from "../../gen/globals.ts";
 import type { NavNodeId } from "../../gen/ids.ts";
 import type { Fleet, WorldPos } from "../../gen/types.ts";
 import { mem_get_seg } from "../../kl/mem/mem.ts";
+import { int_abs } from "../../kl/math.ts";
 import { ram } from "../../machine/mem.ts";
 import { idiv16, imul16, irem16, s16, u16, u32, u8 } from "../../x86/int.ts";
-import { destination, Order, type Place, position, RouteFlag, set_place, waypoint } from "./fleets.ts";
+import { destination, goes_by_course, Order, type Place, position, RouteFlag, set_place, waypoint } from "./fleets.ts";
 import { opt } from "../options.ts";
+import { goes_around, sails_on_course } from "../sea/course.ts";
+import type { InPieces } from "./sea_ways.ts";
 import {
-    is_loaded, LAST_PLACE, nav_local_waypoint, PART_WIDTH, sea_block_blocked, sea_find_sea_near_dest, sea_in_loaded_window, WINDOW, window_left, WORLD_HEIGHT, WORLD_WIDTH,
+    is_free, is_loaded, LAST_PLACE, nav_local_waypoint, PART_WIDTH, sea_block_blocked, sea_find_sea_near_dest, sea_in_loaded_window, shortens, WINDOW, window_left, WORLD_HEIGHT, WORLD_WIDTH,
 } from "./local_route.ts";
 
 const HALF_WORLD = WORLD_WIDTH >> 1;
@@ -64,8 +67,10 @@ export function nav_at_target(target: WorldPos, pos: WorldPos): s16 {
  * @addr 1E5F:4D49
  */
 export function nav_nearest_node(pos: WorldPos): u16 {
+    return nearest_node(pos);
+}
+function nearest_node({ x, y }: Place): u16 {
     const nodes = new Nodes();
-    const { x, y } = pos;
     let [nearest, least]: [u16, u32] = [0xFFFF, 0xFFFFFFFF];
     for (let n = 1; n <= g.nav_node_count && least !== 0; n++) {
         const id: NavNodeId = u16(g.nav_node_count - n);
@@ -110,9 +115,9 @@ type AllFound = (Found | undefined)[];
 
 /**
  * Looks for a way from the navigation point `goal` to `start`, backwards. The points are asked in the order in which they were found, not the nearest
- * first, so the way isn't always the shortest. `only_charted`: only over those where the hero has been.
+ * first, so the way isn't always the shortest. `may_use`: only over those.
  */
-function search(nodes: Nodes, goal: NavNodeId, start: NavNodeId, only_charted: boolean): AllFound {
+function search(nodes: Nodes, goal: NavNodeId, start: NavNodeId, may_use: (id: NavNodeId) => boolean): AllFound {
     const queue: Found[] = [{ id: goal, distance: 0, links: 0 }];
     const found: AllFound = [];
     found[goal] = queue[0];
@@ -120,7 +125,7 @@ function search(nodes: Nodes, goal: NavNodeId, start: NavNodeId, only_charted: b
         const here = queue[n]!;
         for (let i = 0; i < LINKS && !found[start]; i++) {
             const id = nodes.link(here.id, i);
-            if (here.links & link_bit(i) || id === NO_LINK || (only_charted && !nodes.is_charted(id))) {
+            if (here.links & link_bit(i) || id === NO_LINK || !may_use(id)) {
                 continue;
             }
             const distance = s16(nodes.cost(here.id, i) + here.distance);
@@ -176,7 +181,8 @@ export function nav_build_route(fleet: Fleet): s16 {
     }
 
     const nodes = new Nodes();
-    const found = search(nodes, goal, start, fleet.p === g.hero_fleet.p);
+    const is_hero = fleet.p === g.hero_fleet.p;
+    const found = search(nodes, goal, start, (id) => !is_hero || nodes.is_charted(id)); // the hero only over those where he has been
     if (opt.auto_sail_no_way && !found[start]) {
         return 0;
     }
@@ -206,6 +212,29 @@ export function nav_build_route(fleet: Fleet): s16 {
     return 1;
 }
 
+/**
+ * The navigation points over which nav_build_route takes a fleet from one place to another, all of them, but only those for which `may_use` says yes; `is_charted`: the hero has been there. Undefined: there is
+ * no way. For options `navigator_routes` and `livelier_seas`, see sea/pilot.ts.
+ */
+export function* nodes_between(from: Place, to: Place, may_use: (place: Place, is_charted: boolean) => boolean): InPieces<Place[] | undefined> {
+    const nodes = new Nodes();
+    const place_of = (id: NavNodeId): Place => ({ x: nodes.x(id), y: nodes.y(id) });
+    const [start, goal] = [from, to].map((place) => u16(nearest_node(place) & ~CHARTED)) as [NavNodeId, NavNodeId];
+    const way: NavNodeId[] = [start];
+    for (let from_here = start; from_here !== goal; from_here = way.at(-1)!) {
+        const found = search(nodes, goal, from_here, (id) => may_use(place_of(id), nodes.is_charted(id)));
+        if (!found[from_here]) {
+            return undefined;
+        }
+        for (let id = from_here, n = 0; id !== goal && n < WAYPOINTS; n++) { // so many at a time, as there
+            id = next_node(nodes, id, found);
+            way.push(id);
+        }
+        yield;
+    }
+    return way.map(place_of);
+}
+
 /** Where the navigation point is that the fleet is sailing for. */
 export function next_waypoint(fleet: Fleet): Place {
     const { route } = fleet;
@@ -223,7 +252,7 @@ export const next_goal = (fleet: Fleet): Place => (fleet.route.flags & RouteFlag
  * The fleet stands at the edge of the loaded piece and wants to leave it: the nearest place on the way there is the one where it is. In the original it
  * sails to the upper left corner then, where it's stuck. With option `waypoint_corner` it jumps to its goal, like the fleets out of sight.
  */
-export const wants_out = (fleet: Fleet): boolean => opt.waypoint_corner && (fleet.route.flags & RouteFlag.to_waypoint) !== 0
+export const wants_out = (fleet: Fleet): boolean => opt.waypoint_corner && !goes_by_course(fleet) && (fleet.route.flags & RouteFlag.to_waypoint) !== 0
     && nav_at_target(waypoint(fleet), position(fleet)) !== 0 && !is_loaded(far_goal(fleet));
 
 /** If the fleet has come to its navigation point, the next one is its goal now. After the last one it needs a new route. */
@@ -345,22 +374,65 @@ export function nav_route_advance(fleet: Fleet): s16 {
     const [way, here] = [waypoint(fleet), position(fleet)];
     if (route.flags & RouteFlag.to_waypoint) {
         if (nav_at_target(way, here) === 0) {
-            return 1; // still on the way
+            if (!looks_ahead(fleet) || (int_abs(s16(way.x - here.x)) <= WINDOW && is_free(here, way))) {
+                return 1; // still on the way
+            }
+        } else {
+            pass_node(fleet);
         }
-        pass_node(fleet);
     } else {
         route.flags |= RouteFlag.to_waypoint | RouteFlag.new_line;
+    }
+    if (sails_on_course(fleet, way)) {
+        return 1;
     }
     if (route.flags & RouteFlag.needs_route && continue_route(fleet) === 0) {
         return 0;
     }
-    if (nav_select_node_or_endpoint(way, fleet) !== 0 && nav_local_waypoint(way, 1, here) !== 0) {
+    const { x, y } = far_goal(fleet), goal: Place = { x, y };
+    if (nav_select_node_or_endpoint(way, fleet) !== 0 && first_stretch(way, fleet) !== 0) {
         return 1;
     }
     if (nav_clip_target_part_edge(way, here) !== 0) {
         return 1;
     }
-    return nav_clip_target_to_area(way, here) !== 0 ? nav_local_waypoint(way, 1, here) : 0;
+    if (nav_clip_target_to_area(way, here) !== 0 && first_stretch(way, fleet) !== 0) {
+        return 1;
+    }
+    const was_chosen = (route.flags & RouteFlag.to_dest) !== 0 && (route.slot & FILLED) !== 0; // with Set Destination: a place that the player sees
+    if (!opt.auto_sail_stuck || fleet.p !== g.hero_fleet.p || was_chosen || !goes_around(fleet, way, goal)) {
+        return 0;
+    }
+    if (route.flags & RouteFlag.to_dest) {
+        set_place(destination(fleet), goal); // the port again, and not a place beside it that can't be reached
+    }
+    return 1;
+}
+
+/**
+ * Options `auto_sail_stuck` and `navigator_routes`: the hero's fleet doesn't run into a coast to which a current has carried it, or which is between the ends of a stretch with a turn; nor
+ * does it sail all around the world when a current carries it back over the edge of a part. With `livelier_seas` the computer's fleets don't either.
+ */
+const looks_ahead = (fleet: Fleet): boolean => ((opt.auto_sail_stuck || opt.navigator_routes) && fleet.p === g.hero_fleet.p) || goes_by_course(fleet);
+
+/** Looks for the first stretch of the way to this place, see nav_local_waypoint. With the option one without a turn if there is land on the line to its end. */
+export function first_stretch(to: WorldPos, fleet: Fleet): s16 {
+    const { x, y } = to, here = position(fleet), found = nav_local_waypoint(to, 1, here);
+    if (found === 0 || !looks_ahead(fleet) || is_free(here, to)) {
+        return found;
+    }
+    set_place(to, { x, y });
+    shortens(to, 0, here);
+    return found;
+}
+/** The same for the computer's fleets and the hero's with `navigator_routes`, when nav_local_flood has just found the way to this place. */
+export function stretch_found(to: WorldPos, fleet: Fleet): void {
+    const { x, y } = to, here = position(fleet);
+    shortens(to, 1, here);
+    if (!is_free(here, to)) {
+        set_place(to, { x, y });
+        shortens(to, 0, here);
+    }
 }
 
 /**

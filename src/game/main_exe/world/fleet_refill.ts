@@ -4,6 +4,7 @@ import type { FleetId, NationId, PersonId } from "../../gen/ids.ts";
 import { FLEET_PIRATE_FIRST, FLEET_SHIPS, FLEETS, FLEETS_PER_NATION, ID_NONE, NATIONS, PERSONS, SHIP_TEMPLATE_FIRST } from "../../gen/limits.ts";
 import type { Fleet, Person, ShipSlot } from "../../gen/types.ts";
 import { rand_n } from "../../kl/math.ts";
+import { LIES_LOW } from "../../shared/rules.ts";
 import { idiv16, s16, u16, u8, udiv16, urem16 } from "../../x86/int.ts";
 import { Post } from "../core/crew.ts";
 import { fame_ptr, fleet_ptr, nation_ptr, person_ptr, port_ptr, ship_ptr, ship_type_ptr } from "../core/tables.ts";
@@ -12,6 +13,7 @@ import { fleet_recalc_strength, is_ship, SHIP } from "../port/ships.ts";
 import { FleetFlag, FleetKind, kind_of, Order, nation_of, position, set_place } from "./fleets.ts";
 import { npc_assign_port_objective } from "./orders.ts";
 import { EXISTS, FIRST_OTHER, sailor_generate_new } from "./persons.ts";
+import { home_of } from "./pirates_at_sea.ts";
 
 // ------------------------------------------------------------ ships
 /** A new ship of the template in slot.ship, with all the sailors and guns that it has room for. Warships get better guns. @addr 0FC4:816E */
@@ -114,23 +116,24 @@ export function new_money(nation: NationId): u16 {
 }
 
 /**
- * The fleet starts again in the capital of its nation, under a new commander: with gold, without goods and items. It waits there for 5 to 14 days.
+ * The fleet starts again in the capital of its nation, under a new commander: with gold, without goods and items. It waits there for 5 to 14 days. Option `livelier_seas`: a pirate in his own port, and for two months.
  * @addr 0FC4:86A8
  */
 export function fleet_relaunch(nation: NationId, id: FleetId, admiral: PersonId): void {
-    const { capital_port } = nation_ptr(nation);
-    const [port, fleet] = [port_ptr(capital_port), fleet_ptr(id)];
+    const hides = opt.livelier_seas && id > FLEET_PIRATE_FIRST, home = hides ? home_of(id) : nation_ptr(nation).capital_port;
+    const [port, fleet] = [port_ptr(home), fleet_ptr(id)];
     g.fleet_skip = id;
     set_place(position(fleet), port);
-    npc_assign_port_objective(Order.go_home, capital_port, fleet);
+    npc_assign_port_objective(Order.go_home, home, fleet);
     fleet.money = new_money(nation);
     fleet.cargo_goods = ID_NONE;
     fleet.cargo_qty = 0;
     for (let i = 0; i < 4; i++) {
         fleet.set_items(i, ID_NONE);
     }
-    fleet.home_port = capital_port;
-    fleet.days = u8(rand_n(10) + 5);
+    fleet.home_port = home;
+    const days = u8(rand_n(10) + 5);
+    fleet.days = hides ? LIES_LOW : days;
     fleet.flags = FleetFlag.active | FleetFlag.in_port | FleetFlag.arrived;
     fleet.admiral = admiral;
     fleet_recalc_strength(fleet);

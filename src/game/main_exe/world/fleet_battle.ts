@@ -1,11 +1,12 @@
 // Battles between the computer's fleets, which nobody sees (JohanLi's fleet-objectives.md, "Battles between computer fleets").
 import { g } from "../../gen/globals.ts";
-import type { PersonId } from "../../gen/ids.ts";
+import type { FleetId, PersonId } from "../../gen/ids.ts";
 import { FLEET_SHIPS, FLEETS, ID_NONE, NATION_NONE } from "../../gen/limits.ts";
 import type { Fleet } from "../../gen/types.ts";
 import { mouse_hide, mouse_show } from "../../kl/input/mouse.ts";
 import { rand_n, uint_min } from "../../kl/math.ts";
 import { gameEvent } from "../../machine/game_events.ts";
+import { BATTLES_COUNT_IN } from "../../shared/rules.ts";
 import { idiv16, s16, u16, u8, udiv16 } from "../../x86/int.ts";
 import { go_on_with_battle, battle_start } from "../battle/start.ts";
 import { Post } from "../core/crew.ts";
@@ -14,10 +15,14 @@ import { fleet_ptr, nation_ptr, person_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
 import { somebody_loses_fleet } from "../port/hunts.ts";
 import { fleet_recalc_strength, is_ship, SHIP } from "../port/ships.ts";
-import { FleetFlag, Order, nation_of, position } from "./fleets.ts";
+import { has_won } from "./better_ships.ts";
+import { escort_beside } from "./escorts.ts";
+import { fleet_careers } from "./fleet_careers.ts";
+import { FleetFlag, id_of, is_free_pirate, is_merchant, Order, nation_of, position } from "./fleets.ts";
 import { sea_in_loaded_window } from "./local_route.ts";
 import { go_home, is_hero_noble } from "./orders.ts";
 import { EXISTS } from "./persons.ts";
+import { pirate_has_fought } from "./pirates_at_sea.ts";
 
 const MIXED_FACE = 0xC000; // person_t.portrait: nobody special
 const PORTS_IN_EUROPE = 42;
@@ -62,6 +67,13 @@ function take_damage(fleet: Fleet, damage: u16, on_sunk?: () => void): u8 {
     }
     fleet_recalc_strength(fleet);
     return sunk;
+}
+
+/** Option `livelier_seas`: a merchant who has lost ships or was robbed by pirates isn't rich any more, whatever he still has. */
+function is_robbed(id: FleetId): void {
+    if (fleet_careers.of(id).is_rich) {
+        fleet_careers.change(id, { is_rich: false });
+    }
 }
 
 /** With each ship that sinks, a fifth of the goods and of the money changes hands, as much as the winner has room for. */
@@ -123,39 +135,63 @@ const DAY = { from: 18, to: 54 } as const; // 6:00 to 18:00
 /**
  * A fleet has met the one of this commander, and they fight, if it's between 6:00 and 18:00. Both lose a tenth of the other's strength. Out of the
  * hero's sight a good sailor can escape. Whatever happens, the attacker goes home then, unless it hunts for good.
+ *
+ * Out of his sight each fleet has its turn once a day, in the step with its own number, so in the original fleets 1 to 16 and from 53 on, among them all pirates, never fight there. With `livelier_seas` the time of the day
+ * doesn't matter there.
  * @addr 0FC4:A7DE
  */
 export function fleet_auto_battle(admiral: PersonId, fleet: Fleet): void {
+    fights(admiral, fleet);
+}
+
+/**
+ * The same; returns whether they have fought. With `livelier_seas` the escort beside a merchant fights in his place, the stronger one has won (see better_ships.ts), and a battle with pirates, or most of those
+ * between nations, costs no friendship: there are many more of them than in the original. A pirate who has beaten a merchant gets a fifth of what he has, even if no ship has sunk.
+ */
+export function fights(admiral: PersonId, fleet: Fleet): boolean {
     const person = person_ptr(admiral);
-    const other = fleet_ptr(person.fleet);
+    const escort = escort_beside(person.fleet);
+    const other = fleet_ptr(escort ?? person.fleet);
     const defender = nation_of(person.fleet);
     const [damage, own_damage] = [udiv16(fleet.power, 10), udiv16(other.power, 10)];
-    if (g.time_tick < DAY.from || g.time_tick >= DAY.to) {
-        return;
+    const is_seen = sea_in_loaded_window(position(fleet)) !== 0;
+    if ((g.time_tick < DAY.from || g.time_tick >= DAY.to) && (is_seen || !opt.livelier_seas)) {
+        return false;
     }
     const goes_home = fleet.mission !== Order.hunt_for_good;
-    if (sea_in_loaded_window(position(fleet)) !== 0) {
+    if (is_seen) {
         if (admiral === g.hero_id) {
             attack_hero(fleet);
-            return;
+            return false;
         }
     } else if (admiral === g.hero_id) {
-        return;
+        return false;
     } else if (u8(rand_n(150)) < person.seamanship) { // escaped
         if (goes_home) {
             go_home(fleet);
         }
-        return;
+        return false;
     }
 
     if (goes_home) {
         go_home(fleet);
     }
     if (other.flags & FleetFlag.story || (other.flags & FleetFlag.active) === 0 || other.flags & FleetFlag.in_port) {
-        return;
+        return false;
     }
-    const attacker = fleet.admiral;
+    const attacker = fleet.admiral, defends = other.admiral;
     const sunk = take_damage(other, damage, () => loot(other, fleet));
+    if (sunk > 0) {
+        is_robbed(id_of(other));
+    }
+    if (damage !== own_damage) {
+        has_won(id_of(damage > own_damage ? fleet : other));
+    }
+    const is_robbery = is_free_pirate(id_of(fleet)) && is_merchant(person.fleet) && damage > own_damage;
+    if (is_robbery && (sunk === 0 || escort !== undefined)) { // in the original only ships that sink are worth something, and hardly any does
+        loot(fleet_ptr(person.fleet), fleet);
+        is_robbed(person.fleet);
+    }
     const is_destroyed = (other.flags & FleetFlag.active) === 0;
     if (is_destroyed) {
         npc_fleet_defeated(other);
@@ -165,11 +201,19 @@ export function fleet_auto_battle(admiral: PersonId, fleet: Fleet): void {
     const is_lost = (fleet.flags & FleetFlag.active) === 0;
     if (is_lost) {
         npc_fleet_defeated(fleet);
+    } else {
+        pirate_has_fought(id_of(fleet), fleet, { has_attacked: true, has_robbed: is_robbery, is_beaten: damage < own_damage });
     }
-    if (opt.battle_nations) {
+    if (!is_destroyed) {
+        pirate_has_fought(id_of(other), other, { has_attacked: false, has_robbed: false, is_beaten: damage > own_damage });
+    }
+    if (opt.livelier_seas && (nation_of(g.fleet_skip) === NATION_NONE || defender === NATION_NONE || rand_n(BATTLES_COUNT_IN) !== 0)) {
+        // nothing changes between two nations
+    } else if (opt.battle_nations) {
         worsen_relations(nation_of(g.fleet_skip), defender);
     } else {
         worsen_relations(g.port_fleet_nation, nation_of(person.fleet));
     }
-    gameEvent?.({ kind: "fleetsFought", attacker, defender: admiral, attacker_lost: own_sunk, defender_lost: sunk, attacker_defeated: is_lost, defender_defeated: is_destroyed });
+    gameEvent?.({ kind: "fleetsFought", attacker, defender: defends, attacker_lost: own_sunk, defender_lost: sunk, attacker_defeated: is_lost, defender_defeated: is_destroyed });
+    return true;
 }

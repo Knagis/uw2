@@ -9,6 +9,7 @@ import { lmul } from "../../x86/longmath.ts";
 import { how_job_ended, journal_job_agreed, journal_job_ended } from "../core/job_journal.ts";
 import { opt } from "../options.ts";
 import { pays_for_lost_goods } from "../port/lost_goods.ts";
+import { pietro_waits } from "./gifts.ts";
 import { chapter_end, snr_run } from "./operations.ts";
 import { snr_fetch_word, snr_load_section, snr_read_byte, snr_sync_stream, STORY_HERE, STORY_OVER } from "./script.ts";
 
@@ -128,8 +129,11 @@ export function snr_match_protagonist_route(port: u8, building: u8): s16 {
     return find_place(own_story(), port, building, u8(PORT_SUPPLY_FIRST - 1));
 }
 
-/** Tells it. Returns 0 if nothing else is to happen here now. @addr 2DFF:5B5A */
+/** Tells it. Returns 0 if nothing else is to happen here now. Option `story_gifts`: see pietro_waits. @addr 2DFF:5B5A */
 export function snr_run_protagonist(): s16 {
+    if (pietro_waits()) {
+        return 1;
+    }
     const { section, subsection } = g.snr_hero;
     const result = run(g.snr_hero, g.date.tick);
     g.snr_hero_stream = g.snr_stream;

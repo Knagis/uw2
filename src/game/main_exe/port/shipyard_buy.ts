@@ -3,12 +3,11 @@
 import { G, g } from "../../gen/globals.ts";
 import type { ShipId, ShipSlotId, ShipTypeId } from "../../gen/ids.ts";
 import { CARGO_PLACES, ID_NONE, PORT_DOCK_FLAG, SHIP_TEMPLATE_FIRST, SLOT_DOCK_FIRST, SUPPLIES } from "../../gen/limits.ts";
-import type { ShipType } from "../../gen/types.ts";
 import { mouse_hide, mouse_show } from "../../kl/input/mouse.ts";
 import { rand_n, uint_min } from "../../kl/math.ts";
 import { gameEvent } from "../../machine/game_events.ts";
 import { NEGOTIATION_PERCENT } from "../../shared/rules.ts";
-import { idiv16, imul16, s16, s32, u16, u32, u8, udiv16 } from "../../x86/int.ts";
+import { s16, s32, u16, u32, u8, udiv16 } from "../../x86/int.ts";
 import { ldiv, lmul } from "../../x86/longmath.ts";
 import { crew_find_by_post, crew_say_bookkeeper_first, Post } from "../core/crew.ts";
 import { fill_list } from "../core/lists.ts";
@@ -27,7 +26,7 @@ import { building_draw_screen } from "./building.ts";
 import { CargoRows, ship_redistribute_leftover_2, with_cargo_rows } from "./cargo_dialog.ts";
 import { fleet_draw_crew_list } from "./crew_table.ts";
 import { vendor_asks } from "./questions.ts";
-import { CardOf, ship_card_draw, shipyard_draw_durability, used_durability } from "./ship_card.ts";
+import { CardOf, durability_with_hull, ship_card_draw, shipyard_draw_durability, used_durability } from "./ship_card.ts";
 import { SHIP, SHIP_BEING_BUILT, ship_compact_slots, ship_list_free_slots, ship_name, ship_swap_slots } from "./ships.ts";
 import { shipyard_capacity_control } from "./shipyard_remodel.ts";
 import {
@@ -265,9 +264,6 @@ export function shipyard_cmd_used_ship(): void {
 /** This type can be had with any hull everywhere. */
 const TEKKOUSEN = 22;
 const HULLS = 6;
-
-/** Durability of a new ship with this hull. */
-const durability_with_hull = (type: ShipType, hull: u8): u8 => u8(uint_min(u16(idiv16(imul16(hull + 8, type.durability), 10)), 100));
 
 /** The player chooses the wood for the hull; he can't leave the list. Returns 0 (Teak) to 5 (Steel). @addr 1E5F:DE80 */
 export function shipyard_choose_hull(type_id: ShipTypeId): u8 {

@@ -8,7 +8,8 @@ import { gfx_put_planar_far } from "../../kl/gfx/planar.ts";
 import { mem_get_seg } from "../../kl/mem/mem.ts";
 import { text_set_pos } from "../../kl/text/console.ts";
 import { text_printf } from "../../kl/text/printf.ts";
-import { s16, s32, u16, u8, udiv16 } from "../../x86/int.ts";
+import { uint_min } from "../../kl/math.ts";
+import { idiv16, imul16, s16, s32, u16, u8, udiv16 } from "../../x86/int.ts";
 import { file_open_or_exit } from "../core/files.ts";
 import { text_print_message } from "../core/messages.ts";
 import { ship_ptr, ship_slot_ptr, ship_type_ptr, supply_ptr } from "../core/tables.ts";
@@ -44,6 +45,9 @@ const fitted_out = (ship: Ship): Pick<Numbers, "cargo" | "sailors" | "guns"> =>
 
 /** A ship with a hull of the cheapest wood. */
 export const nine_tenths = (type: ShipType): u8 => u8(udiv16(9 * type.durability, 10));
+
+/** Durability of a new ship with this hull. */
+export const durability_with_hull = (type: ShipType, hull: u8): u8 => u8(uint_min(u16(idiv16(imul16(hull + 8, type.durability), 10)), 100));
 
 /** How durable a used ship of this type is. */
 export function used_durability(type: ShipType): u8 {

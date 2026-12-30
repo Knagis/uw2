@@ -118,3 +118,133 @@ export const SHIPS: readonly ShipSteps[] = [
     { name: "Atakabune", trade: 3, war: 2, adventure: 3, title: 2 },
     { name: "Kansen", trade: 1, war: 1, adventure: 1, title: 0 },
 ];
+
+// ------------------------------------------------------------ option `ruler_ships`
+/** The ships that the ruler has for two titles, by the track of the hero's greatest fame: the numbers of their types. */
+export interface RulerShips extends Readonly<Record<Track, u8>> {
+    /** The titles, one ship for each: the first has a hull of the first of RULER_HULLS, the other the second. */
+    readonly titles: readonly [u8, u8];
+    /** How good these ships are, 2 to 5. Not always the step in SHIPS: for an explorer the Venetian Galeass has 5 there, the Frigate 4. */
+    readonly tier: u8;
+}
+export const RULER_SHIPS: readonly RulerShips[] = [
+    { titles: [2, 3], tier: 2, trade: 8, war: 13, adventure: 13 }, // Nao, Sloop, Sloop
+    { titles: [4, 5], tier: 3, trade: 9, war: 19, adventure: 21 }, // Carrack, Flemish Galleon, La Reale
+    { titles: [6, 7], tier: 4, trade: 10, war: 20, adventure: 20 }, // Galleon, Venetian Galeass, Venetian Galeass
+    { titles: [8, 9], tier: 5, trade: 15, war: 16, adventure: 14 }, // Barge, Full-rigged Ship, Frigate
+];
+/** The woods of their hulls, as the Shipyard counts them: Beech, which leaves the durability as it is, and Copper, which gives a fifth more. */
+export const RULER_HULLS: readonly [u8, u8] = [2, 4];
+/** The ruler gives nothing worse than the worst ship of the fleet, but that brings nobody a ship above this tier before his title does. */
+export const RULER_RAISES_TO: u8 = 4;
+
+// ------------------------------------------------------------ option `flee_head_start`
+/** So many steps of the time at sea nobody attacks a hero who has got away: a day. */
+export const HEAD_START: u8 = 72;
+
+// ------------------------------------------------------------ option `navigator_routes`
+/** How well a navigator finds the way of Auto Sail. Decomp repo: docs/port/auto_sail.md. */
+export interface PilotLevel {
+    /** From so many points on: (Seamanship + Knowledge) / 2 + Navigation Level, of which at most PILOT_LEVELS_COUNT count. */
+    readonly points: u8;
+    /** So many tiles he sails at most from one port that the hero knows to the next; undefined: he needs no ports. */
+    readonly farthest?: u16;
+    /** He misjudges how far it is by up to so many percent, */
+    readonly misjudges: u8;
+    /** and names up to so many percent too few days. */
+    readonly hopeful: u8;
+}
+/** Level 1 to 5. */
+export const PILOT_LEVELS: readonly PilotLevel[] = [
+    { points: 0, farthest: 120, misjudges: 60, hopeful: 40 },
+    { points: 65, farthest: 160, misjudges: 40, hopeful: 30 },
+    { points: 80, farthest: 210, misjudges: 25, hopeful: 20 },
+    { points: 95, farthest: 240, misjudges: 10, hopeful: 10 },
+    { points: 97, misjudges: 0, hopeful: 0 },
+];
+/** Somebody with a high Navigation Level but middling abilities doesn't get far with that alone. */
+export const PILOT_LEVELS_COUNT: u8 = 10;
+/** From this level on he also follows coasts without ports, and from this one on he knows the winds and currents. */
+export const FOLLOWS_COASTS: u8 = 2, KNOWS_WINDS: u8 = 4;
+
+// ------------------------------------------------------------ option `livelier_seas`
+/** The captains of merchants know their routes: so many points more than the others, see PilotLevel. Decomp repo: docs/port/livelier_seas.md. */
+export const MERCHANTS_KNOW_MORE: u8 = 20;
+
+/** So many times as fast the fleets of the six nations are done in a port: 3 to 5 days there in place of 8 to 15. */
+export const PORT_DAYS_PART: u8 = 3;
+/** So many ports merchants call at who cross the ocean, and from this average step of their ships on the trade track (SHIPS) on they do. The others stay in Europe. */
+export const OCEAN_CALLS: u8 = 3, OCEAN_STEP: u8 = 2;
+/** Part of the world to which some merchants always sail. */
+export interface OceanTrade {
+    readonly name: string;
+    /** The first and the last port of each group of its ports. */
+    readonly ports: readonly (readonly [first: u8, last: u8])[];
+    /** So many fleets of each nation. If one has fewer that can cross the ocean, others take their places. */
+    readonly fleets: readonly u8[];
+}
+/** Nations: Portugal, Spain, Turkey, England, Italy, Holland. */
+export const OCEAN_TRADES: readonly OceanTrade[] = [
+    { name: "the Caribbean", ports: [[42, 51], [54, 56]], fleets: [0, 3, 0, 3, 0, 3] },
+    { name: "India", ports: [[81, 83], [85, 85], [92, 92]], fleets: [3, 0, 0, 0, 0, 0] },
+];
+/** What merchants do to a port, by investing or by what they buy and sell, counts only for one in so many of them, because so many more of them come. */
+export const MERCHANTS_COUNT_IN: u8 = 2;
+
+/** One ship of a fleet becomes better after so many trades of a merchant, or battles that a war fleet or a pirate has won; none gets beyond this step. */
+export const BETTER_SHIP = { trades: 4, wins: 2, pirate_wins: 3, last_step: 4 } as const;
+/** The next better ship from step 1, 2 and 3, as the numbers of types (SHIPS). */
+export type WayUp = readonly [second: u8, third: u8, fourth: u8];
+/** By the nation, as above: for merchants, for convoys, and for the other war fleets. */
+export const WAYS_UP: Readonly<Record<"merchants" | "convoys" | "voyaging" | "pirates", readonly WayUp[]>> = {
+    merchants: [[8, 9, 10], [8, 9, 10], [8, 11, 20], [8, 9, 10], [3, 9, 20], [8, 9, 10]],
+    convoys: [[13, 19, 20], [13, 19, 20], [3, 19, 20], [13, 9, 10], [3, 21, 20], [13, 9, 10]],
+    voyaging: [[13, 9, 10], [13, 9, 10], [3, 11, 20], [13, 9, 10], [3, 9, 20], [13, 9, 10]],
+    pirates: [[13, 9, 10], [3, 11, 20]], // those of the Caribbean, and those of Algiers and Tunis
+};
+
+/** A patrol sails to so many ports of its nation, out of those nearest to the capital, and stays in front of each for so many days. */
+export const PATROL = { ports: 3, nearest: 6, days: 5 } as const;
+/** Tiles: a patrol goes after somebody who hunts a fleet of its nation only if he is so near, about five days of sailing. */
+export const PATROL_REACH: u16 = 80;
+/**
+ * A war fleet that sees a pirate at most so many tiles away goes after him, for so many steps of the time, a day. If it hasn't caught him by then it lets him go, and doesn't go after him again for so many days. Out of
+ * the hero's sight one that is as fast as he is catches him once in so many times (`luck`), a faster one more often.
+ */
+export const CHASE = { sees: 4, steps: 72, rest_days: 7, luck: 4 } as const;
+/** All six nations have more fleets at sea, so they meet more often: only one battle in so many between two of their fleets costs friendship. */
+export const BATTLES_COUNT_IN: u8 = 6;
+
+/** Merchants who leave home with an escort are rich: gold in hundreds, by the power of their nation, */
+export const RICH_GOLD = { least: 500, most: 1000, power: 4 } as const;
+/** and on the way home they carry goods that are worth so much in Europe, in thousands of gold. */
+export const RICH_GOODS = { least: 50, most: 100 } as const;
+/** By the part of the world where they were: Europe, the New World, West Africa, East Africa, the Middle East, India, Southeast Asia, the Far East. One of these goods. */
+export const PRECIOUS_GOODS: readonly (readonly u8[])[] = [
+    [43, 36, 37], // Glassware, Art, Carpets
+    [31, 32], // Gold, Silver
+    [31, 28], // Gold, Ivory
+    [31, 28],
+    [37, 27, 39], // Carpets, Amber, Perfume
+    [0, 1, 2, 3], // Clove, Cinnamon, Pepper, Nutmeg
+    [0, 1, 3],
+    [22, 29, 42], // Silk Cloth, Pearls, Porcelain
+];
+
+/** The home ports of the pirates 61 to 69: Caracas, Cartagena, Havana, Margarita, twice Algiers, three times Tunis. Who has lost his fleet begins again there. */
+export const PIRATE_HOMES: readonly u8[] = [42, 43, 44, 45, 4, 4, 5, 5, 5];
+/**
+ * Pirates hunt at most so many tiles from their home port, about five days of sailing: `waters`. They sail from one of so many ports there to the next (`calls`), stay in front of it for a day or two (`stays_in`: they
+ * stay another one once in so many times), and go after somebody at most so many tiles away (`hears`).
+ * One day in so many they give up (`gives_up_in`), and whom they have lost they leave alone for so many days (`rest_days`).
+ */
+export const PIRATES = { waters: 80, calls: 5, stays_in: 2, hears: 30, gives_up_in: 8, rest_days: 7 } as const;
+/** So many days a pirate lies in port after he has robbed a merchant or the hero, or was beaten. */
+export const LIES_LOW: u8 = 60;
+/** A pirate wants bigger prey than himself: so many times in a hundred he goes after a hero whose ships are on average on the same step of the war track (SHIPS) or a higher one, less than one step lower, less than two, and more. */
+export const HERO_AS_PREY: readonly u8[] = [100, 50, 25, 0];
+/**
+ * These two pirates by turns sail to a port in one of these parts of the world (port_economy_t.region): West Africa, East Africa, the Middle East, India, Southeast Asia, the Far East. Who has found nobody in so many
+ * `days` sails home. Few fleets come there, so he hunts farther around that port than at home, and hears of prey from farther away.
+ */
+export const RAIDS = { fleets: [67, 68], regions: [2, 3, 4, 5, 6, 7], days: 30, waters: 160, hears: 80 } as const;

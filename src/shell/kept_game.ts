@@ -31,10 +31,14 @@ export function optionsOf({ snapshot, inputs }: SavedGame): Set<OptionId> {
     return on;
 }
 
-/** "On Dec 16, 2026, 2:05 PM you left Joao Franco in Lisbon, May 17, 1522." Or: at sea. Or that he has lost a battle. */
-export function describeKept({ time, place, lost }: KeptGame): string {
+/** "On Dec 16, 2026, 2:05 PM you left Joao Franco in Lisbon, May 17, 1522." Or: at sea. Or that he has lost a battle, and where the game goes on then if this version can go on with it. */
+export function describeKept(kept: KeptGame, port = thisBuild()): string {
+    const { time, place, lost } = kept;
     const left = new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-    return lost ? `On ${left} you lost a battle as ${place.hero}. Start goes back to before it: ${describePlace(place)}.` : `On ${left} you left ${place.hero} ${describePlace(place)}.`;
+    if (!lost) {
+        return `On ${left} you left ${place.hero} ${describePlace(place)}.`;
+    }
+    return `On ${left} you lost a battle as ${place.hero}.${isOurs(kept, port) ? ` The game will automatically go back to before it: ${describePlace(place)}.` : ""}`;
 }
 
 /** "in Lisbon, May 17, 1522" */

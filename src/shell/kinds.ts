@@ -18,11 +18,11 @@ const ALL: readonly KindTexts[] = [
     { kind: "visuals", title: "Visual flourish", text: "Varied land and ship directions." },
 ];
 
-const KIND_OF = { keyboard: "controls", mouse: "controls", convenience: "conveniences", balance: "balance", picture: "visuals", experiment: undefined } as const;
+const KIND_OF = { keyboard: "controls", mouse: "controls", convenience: "conveniences", balance: "balance", picture: "visuals", format: undefined, experiment: undefined } as const;
 
 /**
- * Undefined: `auto_save`, which has a switch of its own only; it is on or off by the player's saved games (auto_save.ts), and switching it on may ask him something. And the experiments, which the
- * page doesn't show at all.
+ * Undefined: `auto_save`, which has a switch of its own only; it is on or off by the player's saved games (auto_save.ts), and switching it on may ask him something. The formats, which go by the
+ * browser's locale (locale.ts). And the experiments, which the page doesn't show at all.
  */
 export function kindOf(id: OptionId): Kind | undefined {
     const { kind } = OPTION_TEXTS[id];
@@ -33,7 +33,7 @@ const OPTIONS = Object.keys(opt) as OptionId[];
 export const optionsOfKind = (kind: Kind): OptionId[] => OPTIONS.filter((id) => kindOf(id) === kind);
 
 /**
- * Settings of the page that belong to a kind, too, though they aren't options of the game: smooth walking. Those under Picture (smoothing, the clouds, the original's pointer) belong to none: they are
+ * Settings of the page that belong to a kind, too, though they aren't options of the game: smooth walking. Those under Visuals (smoothing, the clouds, the original's pointer) belong to none: they are
  * a matter of taste, or a step back.
  */
 export const PAGE_SETTINGS: Partial<Readonly<Record<Kind, "walkOn">>> = { controls: "walkOn" };
@@ -58,4 +58,29 @@ export function wayOf(settings: Pick<Settings, "options" | "walkOn">, isNew: boo
         return "modern";
     }
     return on.every((all) => all === false) ? "original" : "custom";
+}
+
+/** What is on with one of the two buttons that decide for the player. */
+export const KINDS_OF_WAY: Readonly<Record<Exclude<Way, "custom">, readonly Kind[]>> = { modern: KINDS.map(({ kind }) => kind), original: [] };
+
+/** Asked before the game starts. With No nothing starts, and Custom is open with only `instead` switched on. */
+export interface StartQuestion {
+    readonly text: string;
+    readonly instead: readonly Kind[];
+}
+const QUESTIONS: Readonly<Record<keyof typeof KINDS_OF_WAY, StartQuestion>> = {
+    modern: {
+        text: "Do you want to include new balance changes? Those can significantly affect the game and are not as thoroughly play tested.",
+        instead: KINDS_OF_WAY.modern.filter((kind) => kind !== "balance"),
+    },
+    original: {
+        text: "Do you want to run the original without fixing even definite bugs and without the improved controls?",
+        instead: ["controls", "fixes"],
+    },
+};
+
+/** What the page asks before it starts like this. Undefined: nothing, because he has been asked about the balance once or has it on; or because he has already played with everything off. */
+export function questionBefore(way: keyof typeof KINDS_OF_WAY, settings: Pick<Settings, "options" | "walkOn" | "begun" | "askedBalance">): StartQuestion | undefined {
+    const knows = way === "modern" ? settings.askedBalance || kindIsOn("balance", settings) === true : settings.begun && wayOf(settings, false) === "original";
+    return knows ? undefined : QUESTIONS[way];
 }

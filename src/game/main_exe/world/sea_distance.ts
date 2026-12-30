@@ -15,32 +15,32 @@ export const NO_WAY: u16 = 0xFFFF;
 /** Places beside a port from which a fleet can enter it. */
 const PLACES_BESIDE = 12;
 
+/** A chart with a 0 or a 1 for each cell, from how many of both kinds follow each other, beginning with 0. In base64. */
+export function chart_from(runs: string): Uint8Array {
+    const cells = new Uint8Array(mul16(CELL_COLUMNS, CELL_ROWS)), bytes = atob(runs);
+    let [at, kind]: [s32, u8] = [0, 0];
+    for (let i = 0; i < bytes.length; i++) {
+        const end = s32(at + bytes.charCodeAt(i));
+        cells.fill(kind, at, end);
+        [at, kind] = [end, u8(1 - kind)];
+    }
+    return cells;
+}
 /** 1 where there is sea, cell by cell. @unsaved it never changes */
 let sea: Uint8Array | undefined;
-function sea_cells(): Uint8Array {
-    if (!sea) {
-        sea = new Uint8Array(mul16(CELL_COLUMNS, CELL_ROWS));
-        let [at, is_sea]: [s32, u8] = [0, 0];
-        for (const run of atob(SEA_CELLS)) {
-            const end = s32(at + run.charCodeAt(0));
-            sea.fill(is_sea, at, end);
-            [at, is_sea] = [end, u8(1 - is_sea)];
-        }
-    }
-    return sea;
-}
+export const sea_cells = (): Uint8Array => sea ??= chart_from(SEA_CELLS);
 
-interface Cell {
+export interface Cell {
     readonly column: s16;
     readonly row: s16;
 }
-const number_of = ({ column, row }: Cell): s32 => s32(imul16(row, CELL_COLUMNS) + column);
+export const number_of = ({ column, row }: Cell): s32 => s32(imul16(row, CELL_COLUMNS) + column);
 /** The world is round: behind the last column comes the first. */
 const around = (column: s16): s16 => s16(column < 0 ? column + CELL_COLUMNS : column >= CELL_COLUMNS ? column - CELL_COLUMNS : column);
-const cell_of = (x: s16, y: s16): Cell => ({ column: around(s16(idiv16(s16(x + CELL), CELL) - 1)), row: idiv16(y, CELL) });
+export const cell_of = (x: s16, y: s16): Cell => ({ column: around(s16(idiv16(s16(x + CELL), CELL) - 1)), row: idiv16(y, CELL) });
 
 /** Where a fleet can lie beside this port. */
-function cells_beside(port: PortId): Cell[] {
+export function cells_beside(port: PortId): Cell[] {
     const { x, y } = port_ptr(port);
     return Array.from({ length: PLACES_BESIDE }, (_, i) => cell_of(s16(x - ds.rds8(G.port_adjacent_offsets + 2 * i)), s16(y - ds.rds8(G.port_adjacent_offsets + 2 * i + 1))))
         .filter((cell) => sea_cells()[number_of(cell)] === 1);

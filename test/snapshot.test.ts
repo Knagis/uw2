@@ -93,7 +93,29 @@ test("every part comes back, also what the game seldom leaves behind", () => {
         port_notes: { won: [2, 17], gold: [[17, 40_000]] },
         recent_jobs: [{ kind: 2, about: 28 }, { kind: 3, about: 5 }, { kind: 6, about: 17 }],
         royal: { mission: { kind: 10, about: 72, near: 81 }, overlooked: { year: 22, month: 4 } },
+        ruler_ships: { counted: 5, since: 1, waiting: [4, 5], last: 3 },
         merchants_given_up: { year: 22, month: 5, fleets: [3, 17] },
+        head_start: { left: 40, from: 65 },
+        hero_course: { port: 5, way: [7000, 7001, 7721], passed: 1, by_wind: true },
+        fleet_courses: {
+            courses: [[17, { way: [7000, 7001], added: 1, passed: 1, by_wind: false, mission: 5, target: 40, to: { x: 1200, y: 29 }, left: 70 }]], waiting: [{ fleet: 17, sails: true }], pieces: 3,
+            plan: {
+                fleet: 17, mission: 5, target: 40, id: 90, level: 2, from: { x: 1201, y: 29 }, start: 7000, to: { x: 1206, y: 31 }, goals: [7722], steps: Uint16Array.of(200, 300),
+                old: { way: [7000, 7001], added: 1 }, known: [7000, 7001],
+            },
+            known: [{ port: 31, level: 2, way: Uint32Array.of(7000, 7001) }],
+        },
+        fleet_careers: [
+            [13, { successes: 3, best_next: true, ahead: [44, 48], days: 0, ocean: 0, is_rich: true, guards: null, chase: null, let_go: [], lies_low: false, raid: null, raided_last: false, trails_hero: false, flees: 0 }],
+            [67, {
+                successes: 2, best_next: false, ahead: [57, 58], days: 0, ocean: null, is_rich: false, guards: null, chase: null, let_go: [{ fleet: 13, days: 2 }], lies_low: true, raid: { port: 57, stage: 1, days: 12 },
+                raided_last: true, trails_hero: false, flees: 24,
+            }],
+            [18, {
+                successes: 1, best_next: false, ahead: [], days: 0, ocean: null, is_rich: false, guards: { fleet: 13, admiral: 40, is_beside: false },
+                chase: { pirate: 65, left: 30, before: { mission: 8, target: 40, x: 1200, y: 29 } }, let_go: [{ fleet: 66, days: 5 }], lies_low: false, raid: null, raided_last: false, trails_hero: false, flees: 0,
+            }],
+        ],
     } satisfies Omit<typeof parts, "memory" | "screen" | "palette">);
     host.int1c = null;
     restoreSnapshot(strange, none, none);

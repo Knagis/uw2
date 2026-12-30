@@ -13,7 +13,7 @@ import { hurry } from "../../machine/pace.ts";
 import { type s16, u16, u8 } from "../../x86/int.ts";
 import { text_print_message } from "../core/messages.ts";
 import { locals, type ResumePoint } from "../core/resume.ts";
-import { person_ptr } from "../core/tables.ts";
+import { fleet_ptr, person_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
 import { is_greeted } from "../port/building.ts";
 import { commanders_nation } from "../port/controller.ts";
@@ -25,6 +25,7 @@ import { snr_match_protagonist_route, snr_match_shared_route, snr_run_protagonis
 import { ui_wait_key_caret } from "../ui/caret.ts";
 import { ARROW_POINTER, set_pointer } from "../ui/menu.ts";
 import { ui_window_close } from "../ui/window.ts";
+import { escort_beside } from "../world/escorts.ts";
 import { FleetKind, kind_of } from "../world/fleets.ts";
 import { battle_ai_ship_turn } from "./ai_turn.ts";
 import { battle_fade_in_hook_shimmer, battle_load_hdat, battle_unhook_shimmer_fade_out, note_window } from "./box.ts";
@@ -46,7 +47,7 @@ const HELPS_DEFENDER = 779, HELPS_ATTACKER = 780; // messages
 /**
  * Other fleets near the hero join the battle: the first one that isn't a merchant and belongs to the nation of the defender helps him, and the first of the attacker's nation him; if both are of the same nation, the
  * second one. Of an allied nation nobody comes, and if the hero is a pirate nobody at all. The nation is that of the fleet's number, for the hero the one for which he has begun, also after Defect: option
- * `defector_helpers`. `helps_attacker`, `helps_defender`: ID_NONE = nobody does yet.
+ * `defector_helpers`. Option `livelier_seas`: the escort beside a merchant helps him, too, if it's a tile farther away. `helps_attacker`, `helps_defender`: ID_NONE = nobody does yet.
  * @addr 0FC4:108A
  */
 export function battle_add_supporting_fleets(attacker: PersonId, defender: PersonId, helps_attacker: PersonVar, helps_defender: PersonVar): void {
@@ -72,6 +73,12 @@ export function battle_add_supporting_fleets(attacker: PersonId, defender: Perso
             join(helps_defender, commander, HELPS_DEFENDER);
         } else if (helps_attacker[0] === ID_NONE && commanders_nation(commander) === attackers) {
             join(helps_attacker, commander, HELPS_ATTACKER);
+        }
+    }
+    for (const [side, fighter, message] of [[helps_defender, defender, HELPS_DEFENDER], [helps_attacker, attacker, HELPS_ATTACKER]] as const) {
+        const escort = escort_beside(person_ptr(fighter).fleet);
+        if (escort !== undefined && side[0] === ID_NONE) {
+            join(side, fleet_ptr(escort).admiral, message);
         }
     }
 }

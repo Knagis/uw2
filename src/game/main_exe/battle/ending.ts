@@ -26,11 +26,14 @@ import { snr_dispatch_protagonist, snr_dispatch_shared } from "../story/stories.
 import { ui_wait_key_caret } from "../ui/caret.ts";
 import { pic_draw_graph_record } from "../ui/pictures.ts";
 import { ui_window_close, ui_window_open } from "../ui/window.ts";
+import { has_won } from "../world/better_ships.ts";
 import { FleetFlag, is_merchant, nation_of, Order } from "../world/fleets.ts";
 import { go_home } from "../world/orders.ts";
+import { pirate_has_met_hero } from "../world/pirates_at_sea.ts";
 import { battle_unhook_shimmer_fade_out } from "./box.ts";
 import { battle_diplomatic_class, battle_friendship_update, Privateer } from "./friendship.ts";
 import { merchants_given_up } from "./given_up.ts";
+import { head_start } from "./head_start.ts";
 import { captain_learns, LOYAL, sailor_dismiss } from "./officers.ts";
 import { battle_victory_loot } from "./spoils.ts";
 import { battle_hero_slot_index, is_good_outcome, is_heros, Outcome, ships_of } from "./units.ts";
@@ -126,13 +129,15 @@ function lose_disloyal_captains(): void {
     }
 }
 
-/** The hero has left the battle or has given up. A fleet to which he has given up has done what it wanted, and sails home. */
+/** The hero has left the battle or has given up. A fleet to which he has given up has done what it wanted, and sails home. Option `flee_head_start`: then nobody attacks him for a day. */
 function escaped(enemy: Person): void {
     const fleet = fleet_ptr(enemy.fleet);
     const has_surrendered = g.battle_outcome === Outcome.surrendered;
     if (has_surrendered && (fleet.flags & FleetFlag.story) === 0 && fleet.mission !== Order.hunt_for_good) {
         go_home(fleet);
     }
+    head_start.begins(enemy.fleet);
+    has_won(enemy.fleet);
     journal_add_entry(LogKind.battle, enemy.fleet, FLED, 0, 0);
     show_news(Picture.somebody_left, has_surrendered ? Say.surrendered : Say.hero_left);
     lose_disloyal_captains();
@@ -316,6 +321,7 @@ export function battle_end_sequence(exp_base: s16, opponent: PersonId): void {
     if (is_greeted() && has_won.includes(g.battle_outcome)) {
         last_words(opponent, fleet);
     }
+    pirate_has_met_hero(fleet);
     const debtor = beaten.find(owes_debt);
     if (debtor !== undefined) {
         beaten_debtor_pays(debtor);

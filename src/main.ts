@@ -26,7 +26,7 @@ import { isolate } from "./shell/isolation.ts";
 import { describeKept, describePlace, isOurs, type KeptGame } from "./shell/kept_game.ts";
 import { Keyboard, type Pressed } from "./shell/keyboard.ts";
 import { isCommandKey, isDirection, isShortcut } from "./shell/keys.ts";
-import { wayOf } from "./shell/kinds.ts";
+import { KINDS_OF_WAY, questionBefore, wayOf } from "./shell/kinds.ts";
 import { keepLayout } from "./shell/layout.ts";
 import { OpenPanels } from "./shell/open_panels.ts";
 import { describeEnd, element, type Message, MessageBox } from "./shell/page.ts";
@@ -338,7 +338,8 @@ async function drawnLogo(): Promise<HTMLElement | undefined> {
 
 /**
  * The welcome screen, every time the page opens: the logo, and buttons that start the game with everything that the port offers, as the original was, or as the switches below are, one for each kind
- * of option. Each of them goes on with the game that the player has left, if there is one. The screen is needed also because browsers allow sound only after a click or a key.
+ * of option. Each of them goes on with the game that the player has left, if there is one. The first two may ask something before. The screen is needed also because browsers allow sound only after a click
+ * or a key.
  */
 async function welcome(): Promise<void> {
     const [content, later, switches] = [document.createElement("p"), document.createElement("small"), panel.kindSwitches()];
@@ -361,24 +362,51 @@ async function welcome(): Promise<void> {
             beforeBattle = before && isOurs(before) ? before : undefined;
         }
     };
-    const startWith = (text: string, all: boolean): Message["button"] & object => ({
+    const startWith = (text: string, start: keyof typeof KINDS_OF_WAY): Message["button"] & object => ({
         text,
         click: () => {
-            panel.setKinds(all);
-            play();
+            const question = questionBefore(start, settings);
+            const answer = (click: () => void) => (): void => {
+                settings.askedBalance ||= start === "modern";
+                click();
+            };
+            const begin = (): void => {
+                panel.setKinds(KINDS_OF_WAY[start]);
+                play();
+            };
+            if (!question) {
+                begin();
+                return;
+            }
+            message.show({
+                title: text, lines: [question.text],
+                button: { text: "Yes", click: answer(begin) },
+                otherButton: {
+                    text: "No",
+                    click: answer(() => {
+                        panel.setKinds(question.instead);
+                        show(true);
+                    }),
+                },
+                escape: () => show(isCustom),
+            });
         },
     });
-    const [modern, original] = [startWith("Start modern", true), startWith("Start original", false)];
-    const show = (custom: boolean): void => message.show({
-        title: "Uncharted Waters 2", logo, content,
-        lines: [
-            ...["not-kept", "forgets"].map((id) => element(id)).filter((note) => !note.hidden).map((note) => note.textContent),
-            ...(kept ? [[describeKept(kept), ...(!isOurs(kept) ? [CANNOT_GO_ON] : kept.lost ? [FOR_ANOTHER] : [GOES_ON, FOR_ANOTHER])].join(" ")] : []),
-        ],
-        ...(way === "original" ? { button: original, otherButton: modern, otherFirst: true } : { button: modern, otherButton: original }),
-        thirdButton: { text: "Custom", click: () => show(!custom) },
-        ...(custom && { more: { content: switches, button: { text: "Start", click: play } } }),
-    });
+    const [modern, original] = [startWith("Start modern", "modern"), startWith("Start original", "original")];
+    let isCustom = false;
+    const show = (custom: boolean): void => {
+        isCustom = custom;
+        message.show({
+            title: "Uncharted Waters 2", logo, content,
+            lines: [
+                ...["not-kept", "forgets"].map((id) => element(id)).filter((note) => !note.hidden).map((note) => note.textContent),
+                ...(kept ? [[describeKept(kept), ...(!isOurs(kept) ? [CANNOT_GO_ON] : kept.lost ? [FOR_ANOTHER] : [GOES_ON, FOR_ANOTHER])].join(" ")] : []),
+            ],
+            ...(way === "original" ? { button: original, otherButton: modern, otherFirst: true } : { button: modern, otherButton: original }),
+            thirdButton: { text: "Custom", click: () => show(!custom) },
+            ...(custom && { more: { content: switches, button: { text: "Start", click: play } } }),
+        });
+    };
     show(way === "custom");
     welcomeAgain = () => {
         kept = undefined;
@@ -390,8 +418,8 @@ async function welcome(): Promise<void> {
 }
 
 /** What the welcome screen says about the game that the player has left. */
-const GOES_ON = "The game goes on there.", FOR_ANOTHER = "For another one, choose Options, End Game.";
-const CANNOT_GO_ON = "It can't go on: it belongs to another version of the port. What you saved in the game itself is still there.";
+const GOES_ON = "The game will automatically continue.", FOR_ANOTHER = "Choose Options, End Game to start a new one.";
+const CANNOT_GO_ON = "The game will not automatically continue as this webpage has been updated since. Load the saved game instead.";
 
 /** `from`: a kept game to go on with. */
 function start(from?: SavedGame): void {

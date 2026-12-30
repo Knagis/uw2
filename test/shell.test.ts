@@ -23,7 +23,8 @@ import { type KeyPress, keyWord } from "../src/shell/keys.ts";
 import { GAME_FILES } from "../src/shell/manifest.ts";
 import { describeSaves } from "../src/shell/saves.ts";
 import { OpenPanels } from "../src/shell/open_panels.ts";
-import { kindIsOn, kindOf, KINDS, optionsOfKind, wayOf } from "../src/shell/kinds.ts";
+import { type Kind, kindIsOn, kindOf, KINDS, KINDS_OF_WAY, optionsOfKind, questionBefore, wayOf } from "../src/shell/kinds.ts";
+import { FORMAT_OPTIONS, type FormatId, isFormat, isUsual } from "../src/shell/locale.ts";
 import { beepsAtStart, fileToDownload, loadSettings, sameSettings, saveSettings, type Settings, settingsAreKept, settingsOfFile } from "../src/shell/settings.ts";
 import { answer, type Answering, Downloads, isFirstTab } from "../src/shell/keeping.ts";
 import { Cursor } from "../src/shell/cursor.ts";
@@ -295,6 +296,8 @@ test("only the version that has kept a game goes on with it", () => {
     assert.equal(isOurs(kept, "abd"), false);
     assert.match(describeKept(kept), /you left Joao Franco in Lisbon, May 17, 1522\.$/);
     assert.match(describeKept({ ...kept, place: { ...kept.place, port: undefined } }), /you left Joao Franco at sea, May 17, 1522\.$/);
+    assert.match(describeKept({ ...kept, lost: true }, "abc"), /you lost a battle as Joao Franco\. The game will automatically go back to before it: in Lisbon, May 17, 1522\.$/);
+    assert.match(describeKept({ ...kept, lost: true }, "abd"), /you lost a battle as Joao Franco\.$/, "another version can't go back there");
 });
 
 test("the page knows which options are on in a kept game", () => {
@@ -308,15 +311,15 @@ test("the page knows which options are on in a kept game", () => {
 
 // ------------------------------------------------------------ settings
 test("settings survive, the speeds too, and nonsense in their place does no harm", () => {
-    const stored = new Map<string, string>();
+    const stored = new Map<string, string>(), AMERICAN = "en-US";
     const storage = { getItem: (name: string) => stored.get(name) ?? null, setItem: (name: string, value: string) => void stored.set(name, value) };
     const atFirst = {
-        speed: 1, atSea: 1, music: 1, effects: 1, cd: true, walkOn: true, smooth: false, clouds: false, mouse: true, pointerInPicture: false, begun: false,
+        speed: 1, atSea: 1, music: 1, effects: 1, cd: true, walkOn: true, smooth: false, clouds: false, mouse: true, pointerInPicture: false, begun: false, askedBalance: false,
         options: ["intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "click_walks_there", "click_beside_closes", "hover_selects", "click_between_items", "keys_ignore_pointer", "number_pad_drag", "list_drag", "number_pad_steps", "name_keys_move", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around"],
     };
-    assert.deepEqual(loadSettings(storage), atFirst);
-    saveSettings({ speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, options: ["leap_year"] }, storage);
-    assert.deepEqual(loadSettings(storage), { speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, options: ["leap_year"] });
+    assert.deepEqual(loadSettings(storage, AMERICAN), atFirst);
+    saveSettings({ speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, askedBalance: true, options: ["leap_year"] }, storage, AMERICAN);
+    assert.deepEqual(loadSettings(storage, AMERICAN), { speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, askedBalance: true, options: ["leap_year"] });
     // what isn't the player's own choice for the automatic saves isn't kept: it depends on his saved games
     for (const [autoSave, kept] of [[undefined, false], [true, true], [false, false]] as const) {
         saveSettings({ ...atFirst, autoSave, options: ["auto_save"] }, storage);
@@ -326,21 +329,51 @@ test("settings survive, the speeds too, and nonsense in their place does no harm
     const [name] = stored.keys();
     for (const nonsense of ["{", "null", "7", '{"music":"loud","effects":9,"options":["no_such_option"]}', '{"options":{}}', '{"speed":3,"atSea":"4"}', '{"speed":0,"atSea":8}']) {
         stored.set(name!, nonsense);
-        assert.deepEqual(loadSettings(storage), atFirst, nonsense);
+        assert.deepEqual(loadSettings(storage, AMERICAN), atFirst, nonsense);
     }
+});
+
+test("times and dates are at first as usual in the browser's locale, and what the player has chosen instead stays, also with a downloaded file", () => {
+    const usual = (locale: string): FormatId[] => FORMAT_OPTIONS.filter((id) => isUsual(id, locale));
+    for (const [locales, formats] of [
+        [["en-US", "en-PH", "en-CA"], []],
+        [["de-DE", "lv-LV", "fr-FR", "en-GB", "pt-BR", "it-IT"], ["clock_24h", "date_dmy"]],
+        [["en-AU", "en-IN", "es-US"], ["date_dmy"]],
+        [["sv-SE", "ja-JP", "hu-HU"], ["clock_24h"]], // the year comes first
+    ] as const) {
+        locales.forEach((locale) => assert.deepEqual(usual(locale), formats, locale));
+    }
+
+    const stored = new Map<string, string>();
+    const storage = { getItem: (name: string) => stored.get(name) ?? null, setItem: (name: string, value: string) => void stored.set(name, value) };
+    const formats = (locale: string): FormatId[] => loadSettings(storage, locale).options.filter(isFormat);
+    const keeps = (locale: string, options: readonly OptionId[]): void => saveSettings({ ...loadSettings(storage, locale), options: [...options] }, storage, locale);
+    const [conveniences, both] = [optionsOfKind("conveniences"), ["clock_24h", "date_dmy"] as const];
+    keeps("en-US", conveniences);
+    assert.deepEqual([formats("en-US"), formats("de-DE")], [[], both], "all conveniences: they don't count as such");
+    keeps("en-US", [...conveniences, "clock_24h"]);
+    assert.deepEqual([formats("en-US"), formats("en-AU")], [["clock_24h"], both], "one chosen, the other one as usual");
+    keeps("de-DE", ["clock_24h"]);
+    assert.deepEqual([formats("de-DE"), formats("en-US")], [["clock_24h"], []], "one switched off");
+    stored.set([...stored.keys()][0]!, JSON.stringify({ options: both, kindsOn: ["conveniences"] }));
+    assert.deepEqual(formats("en-US"), [], "kept when they were conveniences");
+
+    const plain = gameFile("KOUKAI2.DAT"), here = loadSettings(undefined);
+    const others = { ...here, options: (Object.keys(opt) as OptionId[]).filter((id) => (isFormat(id) ? !here.options.includes(id) : here.options.includes(id))) };
+    assert.deepEqual(settingsOfFile(fileToDownload(plain, others)), { ...others, begun: true });
 });
 
 test("a downloaded KOUKAI2.DAT has the settings with it, and nothing else in it changes", () => {
     const encode = (text: string): Uint8Array => new TextEncoder().encode(text), join = (...parts: Uint8Array[]): Uint8Array => Uint8Array.from(parts.flatMap((part) => [...part]));
     const plain = gameFile("KOUKAI2.DAT"), atFirst = loadSettings(undefined), extras = { 3: { slot: 7, market_purse: { v: 1 } } };
     const his: Settings = {
-        speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, autoSave: false, begun: true, options: ["leap_year", "menu_keys"],
+        speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, autoSave: false, begun: true, askedBalance: true, options: ["leap_year", "menu_keys"],
     };
     assert.equal(settingsOfFile(plain), undefined, "a file of the DOS game has none");
     for (const file of [plain, join(plain, writeExtras(extras))]) {
         const downloaded = fileToDownload(file, his);
         assert.ok(hasSaveFileSize(downloaded));
-        assert.deepEqual(settingsOfFile(downloaded), { ...his, options: (Object.keys(opt) as OptionId[]).filter((id) => his.options.includes(id)) });
+        assert.deepEqual(settingsOfFile(downloaded), { ...his, askedBalance: false, options: (Object.keys(opt) as OptionId[]).filter((id) => his.options.includes(id)) });
         assert.ok(sameSettings(settingsOfFile(downloaded)!, his) && !sameSettings(settingsOfFile(downloaded)!, atFirst));
         assert.deepEqual(readExtras(downloaded.subarray(plain.length)), readExtras(file.subarray(plain.length)), "what the game's options keep");
         assert.ok(sameFile(withSettings(downloaded, undefined), file), "without them it is the same file again");
@@ -366,9 +399,10 @@ test("the switches for all options of a kind: what is on, and all or nothing sta
     assert.deepEqual(states({ ...atFirst, walkOn: false }), { ...none, controls: undefined }, "smooth walking belongs to the controls");
     assert.deepEqual(states({ ...atFirst, options: ["detailed_land", "ship_directions"], walkOn: false }), { ...none, visuals: true });
     const blurred: Settings = { ...atFirst, smooth: true, clouds: true, pointerInPicture: true };
-    assert.deepEqual(states(blurred), { ...none, controls: true }, "the rest of Picture belongs to none");
+    assert.deepEqual(states(blurred), { ...none, controls: true }, "the rest of Visuals belongs to none");
     assert.deepEqual(states({ ...atFirst, options: ["auto_save"], walkOn: false }), none, "the automatic saves have a switch of their own only");
-    assert.deepEqual((Object.keys(OPTION_TEXTS) as OptionId[]).filter((id) => kindOf(id) === undefined && OPTION_TEXTS[id].kind !== "experiment"), ["auto_save"]);
+    assert.deepEqual((Object.keys(OPTION_TEXTS) as OptionId[]).filter((id) => kindOf(id) === undefined && OPTION_TEXTS[id].kind !== "experiment").toSorted(), ["auto_save", ...FORMAT_OPTIONS]);
+    assert.deepEqual((Object.keys(OPTION_TEXTS) as OptionId[]).filter((id) => OPTION_TEXTS[id].kind === "format").toSorted(), FORMAT_OPTIONS);
     for (const { kind } of KINDS) {
         const options = optionsOfKind(kind);
         const [missing] = options; // as if the version that kept the settings hadn't had it
@@ -400,6 +434,23 @@ test("the welcome screen offers first how the player has played: modern to a new
         assert.equal(wayOf({ options: all, walkOn: false }, isNew), "custom");
         assert.equal(wayOf({ options: [...atFirst.options, "leap_year"], walkOn: true }, isNew), "custom", "he has switched something on");
     }
+});
+
+test("Start modern asks about the balance once, Start original each time that it would take something away; No leads to Custom", () => {
+    const atFirst = loadSettings(undefined), of = (kinds: readonly Kind[]) => ({ ...atFirst, options: kinds.flatMap(optionsOfKind), walkOn: kinds.includes("controls") });
+    const modern = questionBefore("modern", atFirst)!, original = questionBefore("original", atFirst)!;
+    assert.deepEqual([modern.instead, original.instead], [["controls", "fixes", "conveniences", "visuals"], ["controls", "fixes"]]);
+    for (const { instead } of [modern, original]) {
+        const settings = { ...of(instead), askedBalance: true, begun: true };
+        assert.equal(wayOf(settings, false), "custom");
+        assert.equal(questionBefore("modern", settings), undefined, "he has been asked");
+        assert.equal(questionBefore("original", settings), original);
+    }
+    assert.equal(questionBefore("modern", { ...atFirst, begun: true }), modern, "he has played, but not like this");
+    assert.equal(questionBefore("modern", of(["balance"])), undefined, "he has it on already");
+    assert.equal(questionBefore("original", of(KINDS_OF_WAY.original)), original);
+    assert.equal(questionBefore("original", { ...of(KINDS_OF_WAY.original), begun: true }), undefined, "he has played like this");
+    assert.equal(questionBefore("original", { ...of(KINDS_OF_WAY.modern), begun: true }), original);
 });
 
 test("KOEI's beep at the start, unless option launcher_beep is on, which the fixes switch on", () => {

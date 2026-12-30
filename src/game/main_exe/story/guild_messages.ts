@@ -10,6 +10,7 @@ import { text_print_message } from "../core/messages.ts";
 import { fame_ptr, item_ptr } from "../core/tables.ts";
 import { text_discovery_no_article } from "../port/collector.ts";
 import { job } from "../port/job.ts";
+import { ruler_ships } from "../port/ruler_ships.ts";
 import { ui_wait_key_caret } from "../ui/caret.ts";
 import { Panel, snr_panel_draw_portrait, snr_panel_open } from "./panels.ts";
 
@@ -80,6 +81,7 @@ export function snr_guild_message(kind: s16): void {
             break;
         case Kind.new_title:
             ruler_panel();
+            ruler_ships.count();
             text_print_message(945, g.title_names(fame_ptr(g.hero_id).title), g.hero.family_name);
             ui_wait_key_caret();
             break;

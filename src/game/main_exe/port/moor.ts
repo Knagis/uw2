@@ -1,8 +1,9 @@
 // Harbor > Moor: the dock of a capital keeps up to five of the hero's ships. He can store one, fetch one, or exchange one for another (port.md
 // section 6). A moored ship has a place from SLOT_DOCK_FIRST on, with the port in place of the captain.
 import { G, g } from "../../gen/globals.ts";
-import type { PersonId, PortId, ShipSlotId } from "../../gen/ids.ts";
-import { DOCK_SLOTS, FLEET_SHIPS, ID_NONE, PORT_DOCK_FLAG, SLOT_DOCK_FIRST } from "../../gen/limits.ts";
+import type { PersonId, PortId, ShipSlotId, ShipTypeId } from "../../gen/ids.ts";
+import { CARGO_PLACES, DOCK_SLOTS, FLEET_SHIPS, ID_NONE, PORT_DOCK_FLAG, SHIP_TEMPLATE_FIRST, SLOT_DOCK_FIRST } from "../../gen/limits.ts";
+import type { Ship } from "../../gen/types.ts";
 import { gfx_fill_rect } from "../../kl/gfx/fill.ts";
 import { uint_min } from "../../kl/math.ts";
 import { pal_fade_to_target, pal_set_target } from "../../kl/pal/fade.ts";
@@ -14,7 +15,7 @@ import { s16, shl16, u16, u8 } from "../../x86/int.ts";
 import { first_mate_says, fleet_list_free_mates, new_captain, person_list_hero_and_crew, Post } from "../core/crew.ts";
 import { pal_select_time_of_day } from "../core/daylight.ts";
 import { text_print_message } from "../core/messages.ts";
-import { person_ptr, port_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../core/tables.ts";
+import { person_ptr, port_ptr, ship_ptr, ship_slot_ptr, ship_type_ptr, supply_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
 import { choose_from_list, List } from "../ui/list.ts";
 import { set_hit_rect, ui_menu } from "../ui/menu.ts";
@@ -23,8 +24,10 @@ import { dialog_vendor_say, vendor_says, vendor_says_ours } from "../ui/talk.ts"
 import { ui_window_close, ui_window_open } from "../ui/window.ts";
 import { building_draw_screen, building_draw_wall_backdrop, building_restore_screen, ui_draw_parchment, with_menu } from "./building.ts";
 import { vendor_asks } from "./questions.ts";
-import { ship_card_of_slot } from "./ship_card.ts";
-import { fleet_count_active_ships, free_fleet_places, is_being_built, is_free, is_ship, ship_compact_slots, ship_list_free_slots, ship_list_not_hero_captained, ship_swap_slots } from "./ships.ts";
+import { durability_with_hull, ship_card_of_slot } from "./ship_card.ts";
+import { fleet_count_active_ships, free_fleet_places, is_being_built, is_free, is_ship, SHIP, ship_compact_slots, ship_list_free_slots, ship_list_not_hero_captained, ship_swap_slots } from "./ships.ts";
+import { free_ship_record } from "./shipyard_buy.ts";
+import { HULL } from "./shipyard_trade_in.ts";
 import { Building } from "./town.ts";
 
 /** Ships that fit into the dock of a port. */
@@ -66,6 +69,8 @@ function* dock_slots(): Generator<ShipSlotId> {
     }
 }
 
+const is_moored_here = (slot: ShipSlotId): boolean => supply_ptr(slot).captain === in_dock_here() && is_ship(ship_slot_ptr(slot));
+
 /** Looks what there is: ships, captains, ships in the dock of this port and places for more. Then draws the list. @addr 1E5F:A220 */
 export function harbor_dock_menu(): void {
     g.moor_fleet_count = s16(fleet_count_active_ships());
@@ -74,7 +79,7 @@ export function harbor_dock_menu(): void {
     g.moor_room = s16(ship_list_free_slots()); // replaced below; the list stays
     g.moor_stored_count = 0;
     for (const slot of dock_slots()) {
-        if (supply_ptr(slot).captain === in_dock_here() && is_ship(ship_slot_ptr(slot))) {
+        if (is_moored_here(slot)) {
             g.set_moor_slots(u16(g.moor_stored_count), slot);
             g.moor_stored_count++;
         }
@@ -91,6 +96,33 @@ export function harbor_dock_menu(): void {
     }
     gfx_fill_rect(62, LIST_TOP, 16, MOORED_MOST * ROW_H, 7);
     harbor_draw_dock_list();
+}
+
+/** A place for one more ship in the dock of this port, by the same rules. Undefined: five are here, or all docks together are full. */
+function free_dock_place(): ShipSlotId | undefined {
+    const slots = [...dock_slots()];
+    return slots.filter(is_moored_here).length < MOORED_MOST ? slots.find((slot) => is_free(ship_slot_ptr(slot))) : undefined;
+}
+
+/**
+ * Option `ruler_ships`: a new ship of this type with this hull is in the dock of this port now, fitted out like a used one, without guns, sailors and supplies. Returns it, because it needs a name.
+ * Undefined: there is no room for it, or all of the hero's ship records are taken.
+ */
+export function new_ship_in_dock(type: ShipTypeId, hull: u8): Ship | undefined {
+    const slot = free_dock_place(), record = free_ship_record(), ship = ship_ptr(record);
+    if (slot === undefined || ship.type !== ID_NONE) {
+        return undefined;
+    }
+    const model = ship_type_ptr(type), { flags, max_guns, max_sailors } = ship_ptr(u8(type + SHIP_TEMPLATE_FIRST)), durability = durability_with_hull(model, hull);
+    Object.assign(ship, { type, flags: u8((flags & ~HULL) | hull), max_guns, max_sailors, max_cargo: u16(model.capacity - max_guns - max_sailors) });
+    Object.assign(ship_slot_ptr(slot), { sailors: 0, durability, max_durability: durability, turn: model.turn, power: model.power, guns: 0, ship: record, status: SHIP });
+    const supply = supply_ptr(slot);
+    Object.assign(supply, { water: 0, food: 0, lumber: 0, shot: 0, lookout: 25, helm: 50, load: 0, captain: in_dock_here(), morale: 0, figurehead: 0 });
+    for (let i = 0; i < CARGO_PLACES; i++) {
+        supply.set_cargo_goods(i, ID_NONE);
+        supply.set_cargo_qty(i, 0);
+    }
+    return ship;
 }
 
 /** The player chooses one of the ships in the dock. Undefined: Esc. */

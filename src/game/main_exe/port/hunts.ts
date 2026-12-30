@@ -1,8 +1,9 @@
 // What the rest of the game has to tell those who want somebody beaten, the Guild (pirates.ts) and the hero's ruler (royal_fleet.ts): somebody has lost his fleet, a battle is over, a new day begins.
 import type { PersonId } from "../../gen/ids.ts";
 import type { Fleet } from "../../gen/types.ts";
-import { fleet_ptr } from "../core/tables.ts";
+import { fleet_ptr, person_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
+import { fleet_careers } from "../world/fleet_careers.ts";
 import { Order } from "../world/fleets.ts";
 import { go_home } from "../world/orders.ts";
 import { Beaten } from "./job_terms.ts";
@@ -14,6 +15,7 @@ import { fate_of, waits_for_hero } from "./wanted.ts";
 export function somebody_loses_fleet(commander: PersonId, by_hero: boolean): void {
     pirate_loses_fleet(commander, by_hero);
     captain_loses_fleet(commander, by_hero);
+    fleet_careers.ends(person_ptr(commander).fleet);
 }
 
 /** After a battle in which the hero has taken their fleets from these commanders. */

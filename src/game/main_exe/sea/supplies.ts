@@ -6,6 +6,7 @@ import { mouse_hide, mouse_show } from "../../kl/input/mouse.ts";
 import { uint_min } from "../../kl/math.ts";
 import { gameEvent } from "../../machine/game_events.ts";
 import { idiv16, mul16, s16, u16, u8, udiv16 } from "../../x86/int.ts";
+import { uldiv } from "../../x86/longmath.ts";
 import { first_mate_says } from "../core/crew.ts";
 import { person_ptr, ship_slot_ptr, supply_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
@@ -48,6 +49,16 @@ const PERCENT = 100;
 function daily_use(stock: Stock, sailors: u16): u16 {
     const per = g.sea_state & SeaState.ashore ? 2 * PERCENT : PERCENT;
     return u16(udiv16(u16(mul16(ration_of(stock), sailors)), per) + 1); // 16 bits are enough: no ship has room for more than 500 sailors
+}
+
+/** So many whole days the food and the water of all ships last with the present rations. The ships help each other out. */
+export function days_of_supplies(): u16 {
+    const ships = Array.from({ length: FLEET_SHIPS }, (_, slot): ShipSlotId => u8(slot)).filter((slot) => is_ship(g.hero_fleet.ships(slot)));
+    const days = (stock: Stock): u16 => {
+        const [there, a_day] = ships.reduce(([all, use], slot) => [all + supply_ptr(slot)[stock], use + daily_use(stock, ship_slot_ptr(slot).sailors)], [0, 0]);
+        return u16(uldiv(there, Math.max(a_day, 1)));
+    };
+    return Math.min(days("food"), days("water")) as u16;
 }
 
 /**

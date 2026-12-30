@@ -195,7 +195,7 @@ test("in place of the first mate the chief navigator learns navigation twice as 
     assert.deepEqual(learned, [[50, 50, 25, 25, 50], [50, 25, 50, 25, 50]]);
 });
 
-test("Auto Sail: with Celestial Navigation of the chief navigator or the hero, and else a text that says so", () => {
+test("Auto Sail: with the chief navigator's Celestial Navigation, not with the hero's, and else a text that says so", () => {
     const knows = (id: PersonId): readonly [boolean, boolean] => {
         [HERO, FIRST_MATE, NAVIGATOR].forEach((who) => is(who, { skills: who === id ? CELESTIAL_NAVIGATION : 0 }));
         port_ptr(0).flags |= 0x10; // known
@@ -204,10 +204,10 @@ test("Auto Sail: with Celestial Navigation of the chief navigator or the hero, a
             return cmd_nav_delegate();
         });
     };
-    assert.deepEqual([knows(HERO), knows(FIRST_MATE), knows(NAVIGATOR), knows(ID_NONE)], [[false, true], [true, false], [false, true], [false, false]]);
+    assert.deepEqual([knows(HERO), knows(FIRST_MATE), knows(NAVIGATOR), knows(ID_NONE)], [[false, false], [true, false], [false, true], [false, false]]);
     const [original, option] = both(() => texts([ENTER, ENTER], cmd_nav_delegate));
     assert.match(original, /you need a first mate who has/);
-    assert.match(option, /you or your chief navigator must have the skill of Celestial Navigation/);
+    assert.match(option, /you need a chief navigator with the skill of Celestial Navigation/);
 });
 
 /** The man at the Pub, the one at the Lodge, and the one who waves. */
@@ -223,7 +223,7 @@ test("the people in the streets name him, too, on the day of that hint", () => {
     const changed = original.flatMap((text, i) => text === option[i] ? [] : [[text, option[i]]] as const);
     assert.equal(changed.length, 1);
     assert.match(changed[0]![0], /a first mate with the skill of 'Celestial Navigation'/);
-    assert.match(changed[0]![1]!, /You or your chief navigator must have/);
+    assert.match(changed[0]![1]!, /a chief navigator with the skill of 'Celestial Navigation'/);
 });
 
 // ------------------------------------------------------------ the first mate

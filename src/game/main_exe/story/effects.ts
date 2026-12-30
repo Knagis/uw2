@@ -76,9 +76,10 @@ function gold_has_changed(): void {
     }
 }
 
-/** The hero has so much gold now, whatever he had before. @addr 2DFF:47D3 */
+/** The hero has so much gold now, whatever he had before. Option `duchess_gold`: he keeps what he has if that is more. @addr 2DFF:47D3 */
 export function snr_gold_set(variable: u8): void {
-    g.gold = u32(s16(story_var(variable))); // the original cuts it to 600,000,000, though 16 bits can't be that much
+    const gold = u32(s16(story_var(variable)));
+    g.gold = opt.duchess_gold && g.gold > gold ? g.gold : gold; // the original cuts it to 600,000,000, though 16 bits can't be that much
     gold_has_changed();
 }
 

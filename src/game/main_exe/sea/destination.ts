@@ -10,7 +10,7 @@ import { text_printf } from "../../kl/text/printf.ts";
 import { ds } from "../../machine/mem.ts";
 import { withBuffer } from "../../machine/stack.ts";
 import { idiv16, imul16, irem16, s16, u16, u8 } from "../../x86/int.ts";
-import { crew_find_by_post, crew_say_first_mate_first, navigator_knows, Post } from "../core/crew.ts";
+import { crew_find_by_post, crew_say_first_mate_first, Post } from "../core/crew.ts";
 import { fill_list } from "../core/lists.ts";
 import { text_print_message } from "../core/messages.ts";
 import { text_print_ours } from "../core/our_texts.ts";
@@ -20,14 +20,18 @@ import { ui_wait_key_caret } from "../ui/caret.ts";
 import { input_wait_release } from "../ui/input.ts";
 import { choose_from_list, List, with_initials } from "../ui/list.ts";
 import { ui_map_cursor } from "../ui/map_cursor.ts";
-import { set_pointer } from "../ui/menu.ts";
+import { set_pointer, ui_yes_no } from "../ui/menu.ts";
 import { own_keys } from "../ui/shortcuts.ts";
+import { ui_person_say } from "../ui/talk.ts";
 import { ui_draw_label_box, ui_window_close } from "../ui/window.ts";
 import { destination, forget_route, Order, set_place } from "../world/fleets.ts";
 import { sea_find_sea_near_dest } from "../world/local_route.ts";
 import { seen_village_at } from "./ashore.ts";
+import { set_course } from "./course.ts";
 import { port_find_at_position, TILE, VIEW_LEFT, VIEW_TILES, VIEW_TOP } from "./nearby.ts";
+import { pilot, plan_voyage } from "./pilot.ts";
 import { SeaState } from "./sea_state.ts";
+import { days_of_supplies } from "./supplies.ts";
 
 const WHEEL = 0x2840; // g.mouse_picture: a steering wheel
 const OVER_PICTURE = 0x300; // g.text_draw_op: only the letters, without a background
@@ -125,18 +129,50 @@ export function port_list_discovered(): u16 {
 /** Option `auto_sail_by_name`: the first letter of a port's name. */
 const initial = (port: s16): u8 => u8(capital_name(u8(port)).charCodeAt(0) || 0);
 
-const CELESTIAL_NAVIGATION = 0x10; // person_t.skills
 const IS_ROUGH = 0x08; // person_t.traits
 const NEEDS_NAVIGATOR = { roughly: 855, politely: 856 } as const; // messages
 
 /**
+ * Option `navigator_routes`: the navigator plans the way to this port and says how long he thinks it takes, and the first mate whether there is food and water enough for that. Returns false if there is
+ * no way, or if the player doesn't want to sail then.
+ */
+function navigator_plans(port: PortId): boolean {
+    const navigator = pilot(), voyage = plan_voyage(navigator, port), { name } = port_ptr(port);
+    ui_person_say(navigator);
+    if (!voyage) {
+        text_print_ours("sail_no_way", name);
+    } else if (voyage.days_said === 1) {
+        text_print_ours("sail_one_day", name);
+    } else {
+        text_print_ours("sail_days", name, voyage.days_said);
+    }
+    ui_wait_key_caret();
+    ui_window_close();
+    if (!voyage) {
+        return false;
+    }
+    const first_mate = crew_find_by_post(Post.first_mate);
+    if (first_mate !== ID_NONE && days_of_supplies() < voyage.days_said) {
+        ui_person_say(first_mate);
+        text_print_ours("sail_supplies");
+        const sails = ui_yes_no() !== 0;
+        ui_window_close();
+        if (!sails) {
+            return false;
+        }
+    }
+    set_course(port, voyage.way);
+    return true;
+}
+
+/**
  * Navigation > Auto Sail: the first mate takes the fleet to one of the ports that the hero knows, over navigation points where he has been. For this the
- * mate needs Celestial Navigation; if he hasn't got it, somebody says so. Returns false then, and for Esc. Option `mate_jobs`: the hero or his chief navigator needs it.
+ * mate needs Celestial Navigation; if he hasn't got it, somebody says so. Returns false then, and for Esc. Option `mate_jobs`: the chief navigator does this. Option
+ * `navigator_routes`: the better he is, the better the way, see navigator_plans.
  * @addr 2DFF:37D3
  */
 export function cmd_nav_delegate(): boolean {
-    const mate = crew_find_by_post(Post.first_mate);
-    if (!(opt.mate_jobs ? navigator_knows(CELESTIAL_NAVIGATION) : mate !== ID_NONE && (person_ptr(mate).skills & CELESTIAL_NAVIGATION) !== 0)) {
+    if (pilot() === ID_NONE) {
         const speaker = crew_say_first_mate_first();
         const is_rough = speaker !== ID_NONE && (person_ptr(speaker).traits & IS_ROUGH) !== 0;
         if (opt.mate_jobs) {
@@ -151,6 +187,9 @@ export function cmd_nav_delegate(): boolean {
     const choose = (): s16 | undefined => choose_from_list(List.port, port_list_discovered());
     const port = opt.auto_sail_by_name ? with_initials(initial, choose) : choose();
     if (port === undefined) {
+        return false;
+    }
+    if (opt.navigator_routes && !navigator_plans(u8(port))) {
         return false;
     }
     const fleet = g.hero_fleet;

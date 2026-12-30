@@ -643,26 +643,28 @@ function day_of(id: FleetId): void {
     fleet_ai_daily(fleet_ptr(id));
 }
 test("he is always there: turned round when something has sent him home, but not against a story; and nobody waits who isn't wanted any more", () => {
-    game(ON, function* (h) {
-        yield* has_mission_now(h);
-        const { fleet: id } = now(), fleet = his_fleet(), port = fleet.target;
-        for (let day = 0; day < 40; day++) {
+    for (const options of [ON, [...ON, "livelier_seas"]] as const) {
+        game(options, function* (h) {
+            yield* has_mission_now(h);
+            const { fleet: id } = now(), fleet = his_fleet(), port = fleet.target;
+            for (let day = 0; day < 40; day++) {
+                day_of(id);
+            }
+            assert.ok(lies_in_wait(fleet) && fleet.target === port);
+            fleet.mission = Order.go_home;
             day_of(id);
-        }
-        assert.ok(lies_in_wait(fleet) && fleet.target === port);
-        fleet.mission = Order.go_home;
-        day_of(id);
-        assert.ok(lies_in_wait(fleet));
-        [fleet.mission, fleet.flags] = [Order.hunt_for_good, (ACTIVE | OF_STORY) as u8];
-        day_of(id);
-        assert.equal(fleet.mission, Order.hunt_for_good);
-        fleet.flags = ACTIVE as u8;
-        day_of(id);
-        assert.ok(lies_in_wait(fleet));
-        g.snr_shared.section = g.snr_shared.subsection = 0 as u8; // as after the hero's exile
-        day_of(id);
-        assert.equal(fleet.mission, Order.go_home);
-    });
+            assert.ok(lies_in_wait(fleet));
+            [fleet.mission, fleet.flags] = [Order.hunt_for_good, (ACTIVE | OF_STORY) as u8];
+            day_of(id);
+            assert.equal(fleet.mission, Order.hunt_for_good);
+            fleet.flags = ACTIVE as u8;
+            day_of(id);
+            assert.ok(lies_in_wait(fleet));
+            g.snr_shared.section = g.snr_shared.subsection = 0 as u8; // as after the hero's exile
+            day_of(id);
+            assert.equal(fleet.mission, Order.go_home);
+        });
+    }
     game(OFF, function* () {
         const fleet = fleet_ptr(45);
         [fleet.mission, fleet.flags] = [Order.lie_in_wait, ACTIVE as u8];
