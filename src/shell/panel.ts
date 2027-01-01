@@ -5,6 +5,7 @@ import type { Delays } from "../game/shared/input_ring.ts";
 import { SAVE_FILE } from "../game/shared/save_file.ts";
 import type { u8 } from "../game/x86/int.ts";
 import { DetailsPage } from "./details_page.ts";
+import type { Filter } from "./filters/drawing.ts";
 import { kindIsOn, kindOf, type Kind, KINDS, optionsOfKind, PAGE_SETTINGS } from "./kinds.ts";
 import { element } from "./page.ts";
 import { describeSaves } from "./saves.ts";
@@ -22,7 +23,7 @@ const PLACES: Readonly<Record<string, (id: OptionId) => boolean>> = {
 };
 
 /** The switches of the page's own settings, by their place in the page. */
-const PAGE_SWITCHES = [["walk-on", "walkOn"], ["smooth", "smooth"], ["clouds-on", "clouds"], ["has-mouse", "mouse"], ["pointer-in-picture", "pointerInPicture"]] as const;
+const PAGE_SWITCHES = [["walk-on", "walkOn"], ["clouds-on", "clouds"], ["has-mouse", "mouse"], ["pointer-in-picture", "pointerInPicture"]] as const;
 
 export interface PanelUser {
     /** The panel has been opened or closed. */
@@ -87,6 +88,16 @@ export class Panel {
             });
             button.onchange = () => {
                 settings.cd = button.value === "cd";
+                user.changed();
+            };
+        }
+        element<HTMLAnchorElement>("lgpl").href = new URL("./filters/hq4x/LICENSE.txt", import.meta.url).href;
+        for (const button of element("filters").querySelectorAll<HTMLInputElement>("input")) {
+            this.#inputs.push(() => {
+                button.checked = button.value === settings.filter;
+            });
+            button.onchange = () => {
+                settings.filter = button.value as Filter;
                 user.changed();
             };
         }

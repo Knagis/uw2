@@ -58,6 +58,8 @@ const PLACE_LASTS = seconds(0.01);
  * with them when he has stopped. Three quick ones always count.
  */
 const TWO_CLICKS_MORE = 5;
+/** Option `click_one_step`: a button that is held for so many milliseconds of real time is more than a click or a tap, and the hero walks on. */
+const WALKS_ON_MS = 250;
 /** After forgetClicks: a click that comes at most so many milliseconds of real time after the last one goes on with it. */
 const GOES_ON_MS = 400;
 /** A pointer that has gone so many pixels with a button pressed drags something. */
@@ -154,6 +156,13 @@ export class LiveHost implements Device {
     #leftOut: Extract<Input, { readonly x: u16 }> | undefined;
     /** When he pressed one the last time, in real time. */
     #clickedAt = -Infinity;
+    /**
+     * A click in the streets is a step: what the game sees of the button the first time that it looks for a key there decides whether the hero takes one (`takes`). So each step has that look
+     * before it (`looks`: it's still to come), and once the hero has gone a step with this button (`stepped`) a click needn't last longer.
+     */
+    readonly #step = { looks: false, takes: false, stepped: false };
+    /** Option `click_one_step`: this button is held, but the game doesn't see it until the hero may walk on. 0: none. */
+    #rests: u8 = 0;
     /** Reads so far, those of interrupt handlers not counted. */
     #reads = 0;
     #asked = -1;
@@ -370,6 +379,10 @@ export class LiveHost implements Device {
      */
     public stepDone(): void {
         this.#stepDone = this.#again === undefined; // else the key is among the inputs of the earlier session
+        const step = this.#step;
+        step.stepped ||= step.takes;
+        step.takes = false;
+        step.looks = true;
     }
 
     /** Call it where the game looks for a key at sea. A heading stays until the next key, so a held key needn't come again. */
@@ -433,6 +446,10 @@ export class LiveHost implements Device {
         this.#read(this.#held >= WAITS_FOR_RELEASE ? 0 : READ_CLOCKS.mouse);
         this.#tellMovement();
         this.#asked = -1;
+        if (ax === 0x03 && this.#step.looks) {
+            this.#step.looks = false;
+            this.#step.takes = mouse.buttons !== 0;
+        }
         this.#held = ax === 0x03 && buttons !== 0 && mouse.x === x && mouse.y === y && mouse.buttons === buttons ? this.#held + 1 : 0;
         return mouse.answer(ax, cx, dx);
     }
@@ -604,7 +621,7 @@ export class LiveHost implements Device {
             this.#receiveAgain(this.#again);
             return;
         }
-        if (this.#early && this.#busyUntil === this.#pressedAt + CLICK_LASTS && this.#isSeen()) {
+        if (this.#early && this.#busyUntil === this.#pressedAt + CLICK_LASTS && (this.#step.stepped || this.#isSeen())) {
             this.#busyUntil = this.#pressedAt + PLACE_LASTS;
         }
         if (this.#clock.now < this.#busyUntil) {
@@ -638,6 +655,7 @@ export class LiveHost implements Device {
         this.#waited &&= this.#clock.now < this.#busyUntil;
         if (this.#stepDone) {
             this.#stepDone = false;
+            this.#restOrGoOn();
             this.#walkOn(this.#input.held ?? 0);
         }
     }
@@ -756,9 +774,10 @@ export class LiveHost implements Device {
     #click(input: Extract<Input, { readonly x: u16 }>): void {
         const { now } = this.#clock, before = this.#mouse?.buttons ?? 0;
         input = this.#withoutAskingButton(input, before);
+        this.#rests = 0;
         const { buttons } = input, place = mousePlace(input.x, input.y);
         if ((before & ~buttons) !== 0) {
-            const until = this.#pressedAt + (this.#drags(input) || this.#isSeen() ? PLACE_LASTS : CLICK_LASTS);
+            const until = this.#pressedAt + (this.#step.stepped || this.#drags(input) || this.#isSeen() ? PLACE_LASTS : CLICK_LASTS);
             if (now < until || place !== this.#mouseAt) {
                 this.#early = input;
                 this.#busyUntil = Math.max(until, now);
@@ -789,6 +808,18 @@ export class LiveHost implements Device {
         const { x, y } = place === ELSEWHERE ? RESTING : placeOf(place), mouse = this.#mouse;
         if (mouse?.x !== x || mouse.y !== y || mouse.buttons !== buttons) { // else it's the first look after going back
             this.#apply({ x, y, buttons, ...(jumps && { jumps }) });
+        }
+    }
+
+    /** Option `click_one_step`, where the hero has finished a step and the game looks for the next key: after the first one with a button it is released for the game until it's clear that the player holds it. */
+    #restOrGoOn(): void {
+        const buttons = this.#mouse?.buttons ?? 0, holds = this.#realTime() - this.#clickedAt >= WALKS_ON_MS;
+        if (opt.click_one_step && this.#step.stepped && buttons !== 0 && !holds) {
+            this.#rests = buttons;
+            this.#apply({ x: this.#mouse!.x, y: this.#mouse!.y, buttons: 0 });
+        } else if (this.#rests !== 0 && holds) {
+            this.#apply({ x: this.#mouse!.x, y: this.#mouse!.y, buttons: this.#rests, goesOn: true });
+            this.#rests = 0;
         }
     }
 
@@ -840,9 +871,12 @@ export class LiveHost implements Device {
             this.#diagonal = 0;
             const before = this.#mouse.buttons, { now } = this.#clock;
             this.#mouse.moveTo(input.x, input.y, input.jumps);
-            this.#mouse.press(input.buttons);
+            this.#mouse.press(input.buttons, input.goesOn);
             this.#scrolls &&= input.buttons === before;
-            this.#pressedAt = (input.buttons & ~before) !== 0 ? now : this.#pressedAt;
+            if ((input.buttons & ~before) !== 0 && !input.goesOn) {
+                this.#pressedAt = now;
+                this.#step.stepped = this.#step.takes = false;
+            }
             this.#busyUntil = (before & ~input.buttons) !== 0 ? now + RELEASE_LASTS : this.#busyUntil;
         } else if ("option" in input) {
             setOption(input.option, input.value);
@@ -900,6 +934,8 @@ export class LiveHost implements Device {
         this.#busyUntil = 0;
         this.#early = undefined;
         this.#leftOut = undefined;
+        this.#rests = 0;
+        this.#step.looks = this.#step.takes = this.#step.stepped = false;
         this.#forgets = false;
         this.#old = 0;
         this.#scrolls = false;

@@ -33,7 +33,7 @@ const OPTIONS = Object.keys(opt) as OptionId[];
 export const optionsOfKind = (kind: Kind): OptionId[] => OPTIONS.filter((id) => kindOf(id) === kind);
 
 /**
- * Settings of the page that belong to a kind, too, though they aren't options of the game: smooth walking. Those under Visuals (smoothing, the clouds, the original's pointer) belong to none: they are
+ * Settings of the page that belong to a kind, too, though they aren't options of the game: smooth walking. Those under Visuals (the filter, the clouds, the original's pointer) belong to none: they are
  * a matter of taste, or a step back.
  */
 export const PAGE_SETTINGS: Partial<Readonly<Record<Kind, "walkOn">>> = { controls: "walkOn" };

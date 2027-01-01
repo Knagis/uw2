@@ -19,11 +19,14 @@
     [hidden] { display: none !important; }
 
     #stage { flex: 1; min-width: 0; min-height: 0; position: relative; display: grid; place-items: center; container-type: size; }
-    /* VGA mode 12h: 640 x 480 square pixels on a 4:3 screen, as large as there is room for, without smoothing. */
+    /* VGA mode 12h: 640 x 480 square pixels on a 4:3 screen, as large as there is room for. */
     canvas { width: min(100cqw, 100cqh * 4 / 3); aspect-ratio: 4 / 3; image-rendering: pixelated; }
-    .smooth #screen { image-rendering: auto; }
+    /* What the player sees: the same picture in the pixels of the screen (src/shell/enlarged.ts), which places it there. */
+    #enlarged { position: absolute; aspect-ratio: auto; pointer-events: none; }
+    #enlarged.squares { image-rendering: auto; }
     /* In small windows without its black rows, a twelfth of it above and below (src/shell/layout.ts) */
     .trimmed #screen { position: absolute; left: var(--left); top: calc(var(--top) - var(--width) / 16); width: var(--width); clip-path: inset(calc(100% / 12) 0); }
+    .trimmed #enlarged { clip-path: inset(calc(100% / 12) 0); }
     /* Clicks and fingers go to the game (src/shell/pointer.ts): the browser neither scrolls nor selects there. */
     #screen { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     /* The clouds over the view at sea (src/shell/clouds.ts), which places them there. */
@@ -89,7 +92,11 @@
     .slider small { grid-column: 1 / -1; }
     .speeds { display: grid; grid-template-columns: 7.5em repeat(3, auto) 1fr; align-items: center; margin: .3em 0; }
     .speeds label { margin-right: 1em; }
+    #filters { grid-template-columns: 7.5em repeat(4, auto) 1fr; }
+    #filters label { margin-right: .7em; }
     #volume label { display: grid; grid-template-columns: 5em 1fr; }
+    #panel #licences { margin-top: 2em; padding-top: .7em; border-top: 1px solid #234; }
+    #licences a { color: #8bd; }
     #panel dl { display: grid; grid-template-columns: fit-content(42%) 1fr; gap: .2em 1em; font-size: .85em; }
     #panel dd { margin: 0; }
     #panel button { margin: 0 .3em .3em 0; }
@@ -264,9 +271,16 @@
     <p id="no-cd" hidden>The CD soundtrack could not be played, so you hear the original music.</p>
     <p id="no-sound" hidden>The game could not initialize the sound. Open the browser console (F12) - it might have an explanation.</p>
     <h2>Visuals</h2>
+    <div id="filters" class="speeds" role="radiogroup" aria-label="Filter">
+        <span>Filter</span>
+        <label><input type="radio" name="filter" value="none" checked> None</label>
+        <label><input type="radio" name="filter" value="mmpx"> MMPX</label>
+        <label><input type="radio" name="filter" value="xbr"> xBR</label>
+        <label><input type="radio" name="filter" value="hq4x"> hq4x</label>
+    </div>
+    <p>A filter draws the pixels with rounder outlines.</p>
+    <p id="no-filter" hidden>The filters don't work in this browser, because it has no WebGL 2.</p>
     <div class="options">
-        <label><input id="smooth" type="checkbox"> <span>Smooth the picture
-            <small>Slightly less pixelated look, might fix some artefacts on certain screen sizes.</small></span></label>
         <label><input id="clouds-on" type="checkbox"> <span>Clouds
             <small>They drift over the map at sea and show where the wind blows.</small></span></label>
         <label><input id="pointer-in-picture" type="checkbox"> <span>Pointer as in the original
@@ -294,6 +308,9 @@
     <div id="conveniences" class="options"></div>
     <h2>Fixes</h2>
     <div id="fixes" class="options"></div>
+    <p id="licences">Includes <a href="https://github.com/Knagis/uw2/tree/main/src/audio/nuked-opl3" target="uw2-github" rel="noopener noreferrer">Nuked-OPL3</a> (&copy; Nuke.YKT) and <a href="https://github.com/Knagis/uw2/tree/main/src/shell/filters/hq4x" target="uw2-github" rel="noopener noreferrer">hq4x</a> (&copy; Maxim Stepin, Cameron Zemek, Jules Blok)
+        under the <a id="lgpl" target="uw2-licence">LGPL 2.1</a>, and <a href="https://github.com/Knagis/uw2/blob/main/src/shell/filters/mmpx.ts" target="uw2-github" rel="noopener noreferrer">MMPX</a> (&copy; Morgan McGuire, Mara Gagiu) and
+        <a href="https://github.com/Knagis/uw2/blob/main/src/shell/filters/xbr.ts" target="uw2-github" rel="noopener noreferrer">xBR</a> (&copy; Hyllian) under the MIT license.</p>
 </div>
 <div id="details" hidden>
     <button id="details-back" type="button">Back</button>

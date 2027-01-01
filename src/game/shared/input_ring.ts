@@ -14,9 +14,10 @@ export type Input =
     | { readonly option: OptionId; readonly value: boolean }
     /**
      * The mouse is at this place of the picture of 640 x 480, and these buttons are pressed (1 the left, 2 the right one). For every change of a button, in its place among the keys. `jumps`: it has
-     * come over the picture or left it, so the way there is no movement. The page never says that, LiveHost finds it out.
+     * come over the picture or left it, so the way there is no movement. `goesOn`: the player has held the button all the time, and the game sees it again after the pause of option
+     * `click_one_step`. The page never says these two, LiveHost finds them out.
      */
-    | { readonly x: u16; readonly y: u16; readonly buttons: u8; readonly jumps?: true }
+    | { readonly x: u16; readonly y: u16; readonly buttons: u8; readonly jumps?: true; readonly goesOn?: true }
     /** The time for the next automatic save has come (host.ts, `saveDue`). The page never says that, LiveHost counts the time; false is only for going back to a moment when it was. */
     | { readonly saveDue: boolean }
     /**
@@ -162,7 +163,7 @@ const REPEAT = 0x20000;
 /** A key that says which arrows are held: their bits are behind this one. */
 const ARROWS = 0x40000, ARROWS_SHIFT = 19;
 /** The mouse: its place, and the buttons behind that. */
-const MOUSE = 0x1000000, BUTTONS_SHIFT = 20, PLACES = 1 << BUTTONS_SHIFT, JUMPS = 0x400000;
+const MOUSE = 0x1000000, BUTTONS_SHIFT = 20, PLACES = 1 << BUTTONS_SHIFT, JUMPS = 0x400000, GOES_ON = 0x4000000;
 /** `saveDue`, and the bit for true. With SKIP it is `{ skip }`, with DELAY `{ delays }`, as delaysWord. */
 const SAVE_DUE = 0x800000, SKIP = 0x2, DELAY = 0x4;
 /** In delaysWord: Graphics Delay is there, its value is the lowest bit; Sail Delay is there, behind these bits. */
@@ -190,7 +191,7 @@ export function encode(input: Input): number {
         return WHEEL | (input.wheel & 0xFF);
     }
     if ("x" in input) {
-        return MOUSE | (input.jumps ? JUMPS : 0) | input.buttons << BUTTONS_SHIFT | mousePlace(input.x, input.y);
+        return MOUSE | (input.jumps ? JUMPS : 0) | (input.goesOn ? GOES_ON : 0) | input.buttons << BUTTONS_SHIFT | mousePlace(input.x, input.y);
     }
     if ("option" in input) {
         return OPTION | OPTIONS.indexOf(input.option) << 1 | (input.value ? 1 : 0);
@@ -215,7 +216,8 @@ export function decode(entry: number): Input {
         return { wheel: ((entry & 0xFF) ^ 0x80) - 0x80 };
     }
     if (entry & MOUSE) {
-        return { ...placeOf(entry % PLACES), buttons: ((entry >> BUTTONS_SHIFT) & 3) as u8, ...(entry & JUMPS && { jumps: true as const }) };
+        const buttons = ((entry >> BUTTONS_SHIFT) & 3) as u8;
+        return { ...placeOf(entry % PLACES), buttons, ...(entry & JUMPS && { jumps: true as const }), ...(entry & GOES_ON && { goesOn: true as const }) };
     }
     if (entry & SAVE_DUE) {
         const on = (entry & 1) === 1;

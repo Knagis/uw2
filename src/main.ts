@@ -880,6 +880,7 @@ function everyFrame(now: number): void {
         }
         checkLife(game, now);
     }
+    presenter.fit();
     cd.frame(now);
     awake.frame(now, game !== undefined && !document.hidden);
     panel.showDelays(game?.delays);
@@ -929,9 +930,10 @@ function checkLife(running: Game, now: number): void {
     }
 }
 
-/** Smooth or with sharp pixels, as the player wants. */
+/** With the filter that the player has chosen. */
 function showPicture(): void {
-    document.documentElement.classList.toggle("smooth", settings.smooth);
+    presenter.filter = settings.filter;
+    element("no-filter").hidden = presenter.filterWorks;
 }
 
 function toggleTimings(): void {

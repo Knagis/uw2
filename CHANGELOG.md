@@ -2,6 +2,12 @@
 
 The first checkpoint isn't listed.
 
+## 2027-01-01 (2)
+
+- In ports, one click or tap is one step. Hold the button to walk on.
+- The picture looks even at any window size, without checkerboards on the ground in towns. This replaces the "Smooth the picture" setting.
+- Optional picture filters: MMPX, xBR, hq4x. Disabled by default, can be enabled in Settings.
+
 ## 2027-01-01
 
 - Compass and steering wheel: increased area that registers clicks/touches.

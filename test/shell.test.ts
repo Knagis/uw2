@@ -314,12 +314,12 @@ test("settings survive, the speeds too, and nonsense in their place does no harm
     const stored = new Map<string, string>(), AMERICAN = "en-US";
     const storage = { getItem: (name: string) => stored.get(name) ?? null, setItem: (name: string, value: string) => void stored.set(name, value) };
     const atFirst = {
-        speed: 1, atSea: 1, music: 1, effects: 1, cd: true, walkOn: true, smooth: false, clouds: false, mouse: true, pointerInPicture: false, begun: false, askedBalance: false,
-        options: ["intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "click_walks_there", "click_beside_closes", "hover_selects", "click_between_items", "compass_reach", "held_opens_nothing", "keys_ignore_pointer", "number_pad_drag", "list_drag", "number_pad_steps", "name_keys_move", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around"],
+        speed: 1, atSea: 1, music: 1, effects: 1, cd: true, walkOn: true, filter: "none" as const, clouds: false, mouse: true, pointerInPicture: false, begun: false, askedBalance: false,
+        options: ["intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "click_walks_there", "click_beside_closes", "hover_selects", "click_between_items", "compass_reach", "held_opens_nothing", "click_one_step", "keys_ignore_pointer", "number_pad_drag", "list_drag", "number_pad_steps", "name_keys_move", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around"],
     };
     assert.deepEqual(loadSettings(storage, AMERICAN), atFirst);
-    saveSettings({ speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, askedBalance: true, options: ["leap_year"] }, storage, AMERICAN);
-    assert.deepEqual(loadSettings(storage, AMERICAN), { speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, askedBalance: true, options: ["leap_year"] });
+    saveSettings({ speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, filter: "xbr", clouds: true, mouse: false, pointerInPicture: true, begun: true, askedBalance: true, options: ["leap_year"] }, storage, AMERICAN);
+    assert.deepEqual(loadSettings(storage, AMERICAN), { speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, filter: "xbr", clouds: true, mouse: false, pointerInPicture: true, begun: true, askedBalance: true, options: ["leap_year"] });
     // what isn't the player's own choice for the automatic saves isn't kept: it depends on his saved games
     for (const [autoSave, kept] of [[undefined, false], [true, true], [false, false]] as const) {
         saveSettings({ ...atFirst, autoSave, options: ["auto_save"] }, storage);
@@ -327,7 +327,7 @@ test("settings survive, the speeds too, and nonsense in their place does no harm
         assert.deepEqual([loaded.autoSave, loaded.options.includes("auto_save")], [autoSave, kept]);
     }
     const [name] = stored.keys();
-    for (const nonsense of ["{", "null", "7", '{"music":"loud","effects":9,"options":["no_such_option"]}', '{"options":{}}', '{"speed":3,"atSea":"4"}', '{"speed":0,"atSea":8}']) {
+    for (const nonsense of ["{", "null", "7", '{"music":"loud","effects":9,"options":["no_such_option"]}', '{"options":{}}', '{"speed":3,"atSea":"4"}', '{"speed":0,"atSea":8}', '{"filter":"smooth"}', '{"smooth":true}']) {
         stored.set(name!, nonsense);
         assert.deepEqual(loadSettings(storage, AMERICAN), atFirst, nonsense);
     }
@@ -367,7 +367,7 @@ test("a downloaded KOUKAI2.DAT has the settings with it, and nothing else in it 
     const encode = (text: string): Uint8Array => new TextEncoder().encode(text), join = (...parts: Uint8Array[]): Uint8Array => Uint8Array.from(parts.flatMap((part) => [...part]));
     const plain = gameFile("KOUKAI2.DAT"), atFirst = loadSettings(undefined), extras = { 3: { slot: 7, market_purse: { v: 1 } } };
     const his: Settings = {
-        speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, autoSave: false, begun: true, askedBalance: true, options: ["leap_year", "menu_keys"],
+        speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, filter: "xbr", clouds: true, mouse: false, pointerInPicture: true, autoSave: false, begun: true, askedBalance: true, options: ["leap_year", "menu_keys"],
     };
     assert.equal(settingsOfFile(plain), undefined, "a file of the DOS game has none");
     for (const file of [plain, join(plain, writeExtras(extras))]) {
@@ -398,7 +398,7 @@ test("the switches for all options of a kind: what is on, and all or nothing sta
     assert.deepEqual(states(atFirst), { ...none, controls: true });
     assert.deepEqual(states({ ...atFirst, walkOn: false }), { ...none, controls: undefined }, "smooth walking belongs to the controls");
     assert.deepEqual(states({ ...atFirst, options: ["detailed_land", "ship_directions", "duel_hero_pictures"], walkOn: false }), { ...none, visuals: true });
-    const blurred: Settings = { ...atFirst, smooth: true, clouds: true, pointerInPicture: true };
+    const blurred: Settings = { ...atFirst, filter: "xbr", clouds: true, pointerInPicture: true };
     assert.deepEqual(states(blurred), { ...none, controls: true }, "the rest of Visuals belongs to none");
     assert.deepEqual(states({ ...atFirst, options: ["auto_save"], walkOn: false }), none, "the automatic saves have a switch of their own only");
     assert.deepEqual((Object.keys(OPTION_TEXTS) as OptionId[]).filter((id) => kindOf(id) === undefined && OPTION_TEXTS[id].kind !== "experiment").toSorted(), ["auto_save", ...FORMAT_OPTIONS]);
@@ -487,7 +487,7 @@ test("a browser that keeps nothing: the settings and the open panels as if nothi
         removeItem: (): void => {} };
     const atFirst = loadSettings(undefined);
     assert.deepEqual(loadSettings(refuses), atFirst);
-    saveSettings({ ...atFirst, smooth: true }, refuses);
+    saveSettings({ ...atFirst, filter: "xbr" }, refuses);
     assert.deepEqual([...new OpenPanels(refuses).last], []);
     new OpenPanels(refuses).keep("settings", true);
     assert.equal(settingsAreKept(refuses), false, "it says so");

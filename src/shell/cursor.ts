@@ -3,7 +3,7 @@
 // Chromium and Firefox take pictures of up to 128 pixels as a cursor. One of more than 32 they don't show where it would reach over the edge of the window, so that no page can paint over the
 // browser. There, and where the game is shown so large that a cursor would be too small for it, an element of the page is moved in its place. That is a picture behind the hand.
 import { type Pointer, POINTER_SIZE, type Tip } from "../game/shared/front_buffer.ts";
-import { cssColor } from "./present.ts";
+import { cssColor } from "./colors.ts";
 
 /** Pixels of the page. */
 const LARGEST = 128, ALWAYS_SHOWN = 32;

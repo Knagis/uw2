@@ -1,13 +1,21 @@
 // Shows the game's pictures on the page (decomp repo, docs/port/architecture.md 4.3).
+import { rgbaColors } from "./colors.ts";
+import { Enlarged } from "./enlarged.ts";
+import type { Filter } from "./filters/drawing.ts";
 import { type Area, BELOW_WHEEL, HEIGHT, type Picture, WIDTH } from "../game/shared/front_buffer.ts";
 
 /**
- * Puts the game's picture on the page. It alone knows how large the canvas is and how the picture is scaled, so an HD or a WebGL
- * renderer can take the place of CanvasPresenter.
+ * Puts the game's picture on the page. It alone knows how large the canvas is and how the picture is scaled, so an HD renderer can take the place of CanvasPresenter.
  */
 export interface Presenter {
     /** Called once per frame of the browser, and only if the picture or its colours have changed. */
     show(picture: Picture): void;
+    /** Called once per frame of the browser: the picture may have another place or size in the window now. */
+    fit(): void;
+    /** How the picture is made larger. */
+    filter: Filter;
+    /** False: this browser can't draw with the filter that has been chosen. */
+    readonly filterWorks: boolean;
     /** Which pixel of the game's picture is at this place of the window (clientX, clientY). Undefined: none. */
     pixelAt(x: number, y: number): { x: number; y: number } | undefined;
     /** The pixel of the game's picture that is nearest to this place of the window. */
@@ -48,17 +56,19 @@ export function positionOnWheel(pixels: Uint8Array): readonly number[] {
 }
 
 /**
- * Draws pixel for pixel on a canvas of 640 x 480; the page's style sheet scales that to the window, without smoothing. The VGA's
- * pixels are square on a 4:3 screen, so nothing needs to be stretched.
+ * Draws pixel for pixel on a canvas of 640 x 480; the page's style sheet scales that to the window, and what the player sees is another canvas above it (Enlarged). The VGA's pixels are square on a 4:3
+ * screen, so nothing needs to be stretched.
  */
 export class CanvasPresenter implements Presenter {
     readonly #canvas: CanvasRenderingContext2D;
+    readonly #enlarged: Enlarged;
     readonly #image = new ImageData(WIDTH, HEIGHT);
     /** The image as one number per pixel: alpha, blue, green, red from the highest byte on. */
     readonly #pixels = new Uint32Array(this.#image.data.buffer);
     /** The last picture's position of the fleet (positionOnWheel) and its colour, for a trimmed one. */
     #position: readonly number[] = [];
     #positionColor = 0;
+    readonly #palette = new Uint8Array(16 * 3);
     #trimmed = false;
 
     public constructor(canvas: HTMLCanvasElement) {
@@ -69,6 +79,7 @@ export class CanvasPresenter implements Presenter {
             throw new Error("The browser has no 2D canvas.");
         }
         this.#canvas = context;
+        this.#enlarged = new Enlarged(canvas);
     }
 
     public show({ pixels, palette }: Picture): void {
@@ -78,6 +89,7 @@ export class CanvasPresenter implements Presenter {
         }
         this.#position = positionOnWheel(pixels);
         this.#positionColor = colors[POSITION_COLOR]!;
+        this.#palette.set(palette);
         this.#draw();
     }
 
@@ -91,9 +103,28 @@ export class CanvasPresenter implements Presenter {
         }
     }
 
+    public get filter(): Filter {
+        return this.#enlarged.filter;
+    }
+    public set filter(filter: Filter) {
+        this.#enlarged.filter = filter;
+    }
+    public get filterWorks(): boolean {
+        return this.#enlarged.filterWorks;
+    }
+
+    public fit(): void {
+        this.#enlarged.fit();
+    }
+
+    #put(): void {
+        this.#canvas.putImageData(this.#image, 0, 0);
+        this.#enlarged.show(this.#image, this.#palette);
+    }
+
     #draw(): void {
         if (!this.#trimmed || this.#position.length === 0) {
-            this.#canvas.putImageData(this.#image, 0, 0);
+            this.#put();
             return;
         }
         const plain = this.#pixels.slice();
@@ -105,7 +136,7 @@ export class CanvasPresenter implements Presenter {
         for (const i of this.#position) {
             this.#pixels[i] = this.#positionColor;
         }
-        this.#canvas.putImageData(this.#image, 0, 0);
+        this.#put();
         this.#pixels.set(plain);
     }
 
@@ -127,19 +158,3 @@ export class CanvasPresenter implements Presenter {
 
 /** The light colour of the panels, in which the position is written, and black as an ImageData keeps it. */
 const POSITION_COLOR = 7, BLACK = 0xFF000000;
-
-/** The 16 colours as an ImageData keeps them, one number for each: alpha, blue, green, red from the highest byte on. */
-export function rgbaColors(palette: Uint8Array): Uint32Array {
-    const colors = new Uint32Array(16);
-    for (let i = 0; i < 16; i++) {
-        const [red, green, blue] = [0, 1, 2].map((part) => to8Bits(palette[3 * i + part]!));
-        colors[i] = 0xFF000000 | (blue! << 16) | (green! << 8) | red!;
-    }
-    return colors;
-}
-
-/** A colour of the picture as the canvas takes it. */
-export const cssColor = (palette: Uint8Array, color: number): string => `rgb(${[0, 1, 2].map((part) => to8Bits(palette[3 * color + part]!)).join(" ")})`;
-
-/** A level of the VGA (0..63) as the same brightness from 0 to 255. */
-const to8Bits = (level: number): number => (level << 2) | (level >> 4);

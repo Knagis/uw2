@@ -59,10 +59,10 @@ export class Mouse {
         this.#put(x, y);
     }
 
-    /** These buttons are pressed now. The game isn't told, it has to ask. */
-    public press(buttons: u8): void {
+    /** These buttons are pressed now. The game isn't told, it has to ask. `goesOn`: one of them has been pressed all the time, but the game saw it released for a moment. */
+    public press(buttons: u8, goesOn = false): void {
         const { x, y } = this.#state;
-        if ((buttons & ~this.#state.buttons) !== 0) {
+        if ((buttons & ~this.#state.buttons) !== 0 && !goesOn) {
             this.#state.pressed = { x, y };
         }
         this.#state.buttons = buttons;

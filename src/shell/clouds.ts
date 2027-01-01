@@ -40,7 +40,7 @@ export class Clouds {
      */
     public frame(
         now: number, game: Pick<InputRing, "sails" | "skyNow" | "speed"> | undefined, place: () => PicturePlace, picture: Pick<Picture, "palette" | "windows">,
-        { clouds, smooth }: Pick<Settings, "clouds" | "smooth">,
+        { clouds, filter }: Pick<Settings, "clouds" | "filter">,
     ): void {
         const sails = clouds && game ? game.sails : false, open = sails !== false;
         if (!open && this.#element.hidden) {
@@ -56,7 +56,7 @@ export class Clouds {
         this.#last = now;
         const moved = sky.pass(passed, open && sails !== true ? 0 : game?.speed ?? 0, this.#sky, open); // with a menu over the view they stay where they are, beside it
         this.#element.hidden = !open && sky.seen === 0;
-        const changed = open && canvas.prepare(place(), picture, smooth); // while they go they keep their colours: what opens there may bring its own
+        const changed = open && canvas.prepare(place(), picture, filter !== "none"); // while they go they keep their colours: what opens there may bring its own
         if ((moved || changed) && !this.#element.hidden) {
             canvas.draw(sky);
         }

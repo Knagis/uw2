@@ -12,7 +12,7 @@ import type { s16 } from "../src/game/x86/int.ts";
 import { Player } from "./live-player.ts";
 import { Enough, gameAtSea, liveGame, playUntil, STREET, toSea, toStreet } from "./live-walk.ts";
 
-const OPTIONS: readonly OptionId[] = ["click_walks_there", "click_beside_closes", "keys_ignore_pointer", "town_any_key_walks", "menu_keys", "hover_selects", "click_between_items", "compass_reach", "held_opens_nothing", "map_scroll", "more_shortcuts"];
+const OPTIONS: readonly OptionId[] = ["click_walks_there", "click_beside_closes", "keys_ignore_pointer", "town_any_key_walks", "menu_keys", "hover_selects", "click_between_items", "compass_reach", "held_opens_nothing", "click_one_step", "map_scroll", "more_shortcuts"];
 afterEach(() => {
     OPTIONS.forEach((id) => setOption(id, false));
     setSceneShown(undefined);
@@ -119,6 +119,38 @@ test("the compass reaches farther, its directions have no gaps, and the pointer 
         assert.deepEqual(walks(), [0, 0], "the original");
         assert.equal(pictures[4], 0x2570);
     }
+});
+
+test("a click or a tap in the streets is one step, and who holds the button walks on", () => {
+    const WEST = from(COMPASS, -45, 0), steps = (spot: Spot, ms: number, speed: number, slow: boolean, ...options: OptionId[]): number[] => [0, 25, 55].map((later) => {
+        const player = toStreet(new Player()), begin: Act = {
+            does: (_, at) => {
+                g.options = (slow ? g.options | 1 : g.options & ~1) as typeof g.options;
+                player.plan({ at, speed });
+            }, ms: 300 + later,
+        };
+        const seen = play(player, STREET + 2000, [begin, move(spot), hold(spot, ms)], ["compass_reach", "click_walks_there", "town_any_key_walks", ...options]);
+        return seen.at(-2)!.at[0] - seen.at(-1)!.at[0];
+    });
+    for (const slow of [false, true]) {
+        for (const speed of [1, 4]) {
+            for (const ms of [10, 200]) {
+                for (const spot of [WEST, beside(-130, 5)]) {
+                    assert.deepEqual(steps(spot, ms, speed, slow, "click_one_step"), [1, 1, 1], `${ms} ms at speed ${speed}, ${slow ? "with" : "without"} Graphics Delay`);
+                }
+            }
+        }
+        const held = steps(WEST, 1000, 1, slow, "click_one_step");
+        assert.ok(held.every((n) => slow ? n >= 6 && n <= 8 : n >= 11 && n <= 14), held.join());
+    }
+    assert.ok(steps(WEST, 90, 1, false).every((n) => n === 1 || n === 2), "the original");
+    assert.ok(steps(WEST, 1000, 1, false).every((n) => n >= 14 && n <= 16), "the original");
+    // a finger that slides from the compass to a command button before he walks on has still been put down on the compass
+    const slides: Act = { does: (player, at) => player.plan({ at, mouse: [...WEST, 1] }, { at: at + 100, mouse: FLEET }, { at: at + 900, mouse: [...FLEET, 0] }), ms: 1500 };
+    const ON: readonly OptionId[] = ["compass_reach", "town_any_key_walks", "click_one_step"];
+    assert.equal(inStreet([move(WEST), slides], ...ON, "held_opens_nothing").at(-1)!.menu, "none");
+    assert.equal(inStreet([move(WEST), slides], ...ON).at(-1)!.menu, `${IN_FLEET} items`, "the original");
+    assert.equal(inStreet([move(FLEET), hold(FLEET, 100), click(NOWHERE, 2)], ...ON, "click_beside_closes").at(-1)!.menu, "none");
 });
 
 test("each rectangle of the original is in the direction that it has now", () => {

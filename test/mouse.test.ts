@@ -9,6 +9,7 @@ import { InputLog, unpack } from "../src/game/machine/input_log.ts";
 import type { LiveHost } from "../src/game/machine/live_host.ts";
 import { Mouse } from "../src/game/machine/mouse.ts";
 import type { SavedGame } from "../src/game/main_exe/live_game.ts";
+import { setOption } from "../src/game/main_exe/options.ts";
 import { decode, ELSEWHERE, encode, type Input, InputRing, mousePlace } from "../src/game/shared/input_ring.ts";
 import { Timings } from "../src/game/shared/timings.ts";
 import type { u16, u8 } from "../src/game/x86/int.ts";
@@ -51,7 +52,7 @@ test("the driver: limits, steps, and how far the mouse has moved", () => {
 });
 
 test("the ring and the log keep every kind of input", () => {
-    const inputs: Input[] = [at(0, 0), jump(639, 479, 2), at(639, 479, 3), at(320, 240, 1), { key: 0xFFFF }, { key: ENTER, repeat: true }, { key: ENTER, arrows: 0x0F }, { option: "leap_year", value: true }];
+    const inputs: Input[] = [at(0, 0), jump(639, 479, 2), at(639, 479, 3), at(320, 240, 1), { ...at(5, 6, 2), goesOn: true }, { key: 0xFFFF }, { key: ENTER, repeat: true }, { key: ENTER, arrows: 0x0F }, { option: "leap_year", value: true }];
     const ring = new InputRing();
     inputs.forEach((input) => ring.send(input));
     assert.deepEqual(inputs.map(() => ring.take()), inputs);
@@ -122,21 +123,24 @@ test("a new game without a keyboard, a walk with the button held, and the game g
         assert.ok(player.real < 60_000, "he never came to the street");
     };
     const places = new Set<number>();
-    let from: SavedGame | undefined, pressed = false;
+    let from: SavedGame | undefined, pressed = false, until = Infinity;
     playUntil(game, () => game.start(), () => {
         places.add(g.town_view_x + g.town_player_x);
         if (!from) {
             from = game.lastGame;
             const t = player.real;
-            player.plan({ at: t + 500, mouse: [300, 200] }, { at: t + 600, mouse: [200, 200] }, { at: t + 800, mouse: [200, 200, 1] }, { at: t + 3000, mouse: [210, 205] }, { at: t + 4000, mouse: [210, 205, 0] });
+            until = t + 3500; // the button has been held for a while, and been released behind it
+            player.plan({ at: t + 100, input: { option: "click_one_step", value: true } }, { at: t + 500, mouse: [300, 200] }, { at: t + 600, mouse: [200, 200] }, { at: t + 800, mouse: [200, 200, 1] }, { at: t + 2500, mouse: [210, 205] }, { at: t + 3300, mouse: [210, 205, 0] });
         }
         pressed ||= live.save().mouse!.buttons === 1;
-        return pressed && live.save().mouse!.buttons === 0;
+        return player.real > until;
     });
+    assert.deepEqual([pressed, live.log.filter(({ input }) => "x" in input && input.goesOn).length], [true, 1]);
     assert.ok(places.size > 8, `he walked to ${places.size} places`);
     const last = game.save()!, log = live.log, { reads } = live;
     assert.deepEqual(playOn<LiveEnd>("live", { inputs: log, reads, mouse: true }, reads), { last }, "from the start of the program, with the log alone");
     assert.deepEqual(playOn<LiveEnd>("live", { ...from!, inputs: live.inputsAfter(from!.reads), reads }, reads), { last }, "from the first moment in the street, in another process");
+    setOption("click_one_step", false);
 });
 
 test("whoever goes back has no button pressed", () => {

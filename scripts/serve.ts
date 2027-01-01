@@ -21,6 +21,7 @@ const TYPES: Record<string, string> = {
     ".wasm": "application/wasm",
     ".png": "image/png",
     ".svg": "image/svg+xml",
+    ".txt": "text/plain; charset=utf-8",
     ".webmanifest": "application/manifest+json",
     ".mp3": "audio/mpeg",
 };

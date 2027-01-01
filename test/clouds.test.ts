@@ -260,10 +260,10 @@ test("off, or without the sea: no canvas, no drawing, and nobody asks where the 
     const element = { hidden: true, width: 0, height: 0, getContext: () => assert.fail("a canvas") };
     const game = (sails: Sailing): Pick<InputRing, "sails" | "skyNow" | "speed"> => ({ sails, speed: 1, get skyNow(): Sky { return assert.fail("the sky"); } });
     const clouds = new Clouds(element), place = (): never => assert.fail("the place"), picture = { palette: new Uint8Array(48), windows: [] };
-    clouds.frame(0, game(true), place, picture, { clouds: false, smooth: false }); // off
-    clouds.frame(16, game("stands"), place, picture, { clouds: false, smooth: false });
-    clouds.frame(33, game(false), place, picture, { clouds: true, smooth: false }); // on, but in a town, a battle, a map
-    clouds.frame(50, undefined, place, picture, { clouds: true, smooth: false }); // no game
+    clouds.frame(0, game(true), place, picture, { clouds: false, filter: "none" }); // off
+    clouds.frame(16, game("stands"), place, picture, { clouds: false, filter: "none" });
+    clouds.frame(33, game(false), place, picture, { clouds: true, filter: "none" }); // on, but in a town, a battle, a map
+    clouds.frame(50, undefined, place, picture, { clouds: true, filter: "none" }); // no game
     assert.equal(element.hidden, true);
 });
 

@@ -438,6 +438,16 @@ export const opt = {
         return on.has("held_opens_nothing");
     },
     /**
+     * **Mouse: a click in the streets is one step.**
+     * - Off (original): the hero walks as long as a button is pressed, a step every 1/15 s, or 1/7.5 s with Graphics Delay. So a click is one step or two, as it happens.
+     * - On: a click or a tap is one step, on the compass and on the map. While the button stays pressed he walks on after a quarter of a second.
+     * - Side effects: none. The page does it: for that quarter of a second the game doesn't see the button.
+     * - Takes effect: at once.
+     */
+    get click_one_step(): boolean {
+        return on.has("click_one_step");
+    },
+    /**
      * **Mouse: the pointer doesn't change what a key means.**
      * - Off (original): in the streets any key means the command button or the arrow that the mouse pointer happens to be on: F4 with the mouse on "Fleet" opens Fleet. At sea it is so while the time
      *   stands still.
@@ -2338,6 +2348,11 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
     held_opens_nothing: {
         title: "Walking and steering opens no menu",
         on: "When you hold the button to walk or steer and come over the menu buttons, nothing happens.",
+        kind: "mouse",
+    },
+    click_one_step: {
+        title: "A click in a port is one step",
+        on: "Hold the button to walk on.",
         kind: "mouse",
     },
     keys_ignore_pointer: {

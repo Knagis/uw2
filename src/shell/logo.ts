@@ -1,7 +1,7 @@
 // The game's logo above the welcome screen: the two pictures with which the intro names the game, one below the other (open_exe/logo.ts).
 import { CLEAR, LOGO_FILES, logo_pictures, type LogoPicture } from "../game/open_exe/logo.ts";
 import type { LoadedFile } from "./files.ts";
-import { rgbaColors } from "./present.ts";
+import { rgbaColors } from "./colors.ts";
 
 /** The intro shows it on black. Here its dark blue would sink into the box, so it has a black rim, so many pixels wide. "New Horizons" is bright enough. */
 const RIM = 3, RIM_COLOR = 0xFF000000; // ABGR

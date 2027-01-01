@@ -1,10 +1,10 @@
 // Draws the clouds (cloud_sky.ts) on a canvas of their own exactly over the view at sea. Their pixels are as large as the game's, but they glide from one pixel of the screen to the next, and in
-// between. For that each shape is scaled once, as "Smooth the picture" wants it, and then only copied.
+// between. For that each shape is scaled once, smoothly if the picture has a filter, and then only copied.
 import { LOOK, type Tint } from "./cloud_look.ts";
 import { makeMist, type Shape } from "./cloud_shapes.ts";
 import { type CloudSky, LIGHT, sunIn, VIEW, WHITE } from "./cloud_sky.ts";
 import type { PicturePlace } from "./clouds.ts";
-import { rgbaColors } from "./present.ts";
+import { rgbaColors } from "./colors.ts";
 import { type Area, HEIGHT, type Picture, WIDTH } from "../game/shared/front_buffer.ts";
 
 /** Where the view at sea is in the game's picture. */

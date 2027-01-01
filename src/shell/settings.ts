@@ -2,6 +2,7 @@
 import { opt, type OptionId } from "../game/main_exe/options.ts";
 import { is_object } from "../game/shared/save_extras.ts";
 import { settingsIn, withSettings } from "../game/shared/save_file.ts";
+import { type Filter, FILTERS } from "./filters/drawing.ts";
 import { type Kind, kindIsOn, kindOf, KINDS } from "./kinds.ts";
 import { FORMAT_OPTIONS, type FormatId, isFormat, isUsual } from "./locale.ts";
 import { SPEEDS, type Speeds } from "./speeds.ts";
@@ -15,8 +16,8 @@ export interface Settings extends Speeds {
     cd: boolean;
     /** The hero walks on as long as a direction is held. Off, as on a PC: he waits after his first step until the keyboard sends the key again. */
     walkOn: boolean;
-    /** The browser smooths the picture when it makes it larger. Off: every pixel stays a sharp square. */
-    smooth: boolean;
+    /** How the picture is made larger than the game's 640 x 480. */
+    filter: Filter;
     /** Clouds drift over the view at sea and show the wind (clouds.ts). */
     clouds: boolean;
     /** The game has a mouse; each game keeps what it began with. Off, as on a PC without one: YES / NO is in the corner of the picture. */
@@ -41,7 +42,7 @@ const OPTIONS = Object.keys(opt) as OptionId[];
 /** Options for the keyboard and the mouse that are on unless the player has switched them off. */
 const AT_FIRST: readonly OptionId[] = [
     "intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "number_pad_steps",
-    "click_walks_there", "compass_reach", "held_opens_nothing", "click_beside_closes", "keys_ignore_pointer", "hover_selects", "click_between_items", "number_pad_drag", "list_drag", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around",
+    "click_walks_there", "compass_reach", "click_one_step", "held_opens_nothing", "click_beside_closes", "keys_ignore_pointer", "hover_selects", "click_between_items", "number_pad_drag", "list_drag", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around",
     "name_keys_move",
 ];
 
@@ -81,7 +82,7 @@ function settingsFrom(kept: unknown, locale?: string): Settings {
     const isOn = (id: OptionId): boolean => (id === "auto_save" ? autoSave === true : isFormat(id) ? (typeof formats[id] === "boolean" ? formats[id] : isUsual(id, locale))
         : on.includes(id) || kindsOn.includes(kindOf(id)) || (AT_FIRST.includes(id) && !off.includes(id) && !kindsOff.includes(kindOf(id))));
     return {
-        speed: speed(saved.speed), atSea: speed(saved.atSea), music: volume(saved.music), effects: volume(saved.effects), cd: saved.cd !== false, walkOn: saved.walkOn !== false, smooth: saved.smooth === true, clouds: saved.clouds === true,
+        speed: speed(saved.speed), atSea: speed(saved.atSea), music: volume(saved.music), effects: volume(saved.effects), cd: saved.cd !== false, walkOn: saved.walkOn !== false, filter: FILTERS.find((name) => name === saved.filter) ?? "none", clouds: saved.clouds === true,
         mouse: saved.mouse !== false, pointerInPicture: saved.pointerInPicture === true, begun: saved.begun === true, askedBalance: saved.askedBalance === true,
         ...(autoSave !== undefined && { autoSave }), options: OPTIONS.filter(isOn),
     };
