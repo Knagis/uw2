@@ -1,5 +1,14 @@
 # Uncharted Waters 2 - New Horizons
 
+![Genoa](docs/screenshots/town.png)
+
+[<img src="docs/screenshots/sea-summer.png" width="200" alt="The Cape of Good Hope in summer" title="The Cape of Good Hope in summer">](docs/screenshots/sea-summer.png)
+[<img src="docs/screenshots/sea-winter.png" width="200" alt="Athens in winter" title="Athens in winter">](docs/screenshots/sea-winter.png)
+[<img src="docs/screenshots/battle.png" width="200" alt="A battle" title="A battle">](docs/screenshots/battle.png)<br>
+[<img src="docs/screenshots/pub.png" width="200" alt="Joao and Rocco in the Pub" title="Joao and Rocco in the Pub">](docs/screenshots/pub.png)
+[<img src="docs/screenshots/duel.png" width="200" alt="Joao in a duel with the pirate Jack Raccam" title="Joao in a duel with the pirate Jack Raccam">](docs/screenshots/duel.png)
+[<img src="docs/screenshots/intro.png" width="200" alt="Catalina in the intro" title="Catalina in the intro">](docs/screenshots/intro.png)
+
 ## How to run
 
 The current version of the game is available at <https://knagis.github.io/uw2/>. Note the saved games are
@@ -112,6 +121,9 @@ in battles.
 
 And there are clouds. Which are disabled by default, they are more questionable feature than the other changes
 but some might like it, you get at least some company in the long journeys over the ocean.
+
+[<img src="docs/world-january-small.png" width="200" alt="The world in January" title="The world in January">](docs/world-january.png)
+[<img src="docs/world-july-small.png" width="200" alt="The world in July" title="The world in July">](docs/world-july.png)
 
 ## Balance changes
 
