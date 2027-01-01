@@ -45,7 +45,13 @@ export interface Pointer {
     readonly image: Uint8Array;
     /** The place it points at is this many pixels right of and below its corner. */
     readonly hotSpot: number;
+    /**
+     * The pixel of the picture that is the point of the arrow, for the page's own pointer. In the original the arrows that show a way point with their upper left corner, like the plain one, and that is
+     * nowhere near their point; only the steering wheel has its `hotSpot`. What the game gets as the place of the mouse isn't changed by this.
+     */
+    readonly tip: Tip;
 }
+export type Tip = readonly [x: number, y: number];
 export const POINTER_SIZE = 24;
 const POINTER_STATES: readonly Pointer["state"][] = ["hidden", "none", "in picture", "shown"];
 const POINTER_BYTES = 2 * 3 * POINTER_SIZE;
@@ -56,7 +62,8 @@ const SIGNS_OF_LIFE = 1; // counts every call of publish()
 const POINTER_STATE = 2; // number in POINTER_STATES
 const HOT_SPOT = 3;
 const HOLDS_AT_ONCE = 4; // counts the hero's looks for the next key in a town, and the pictures while a window with held buttons is open
-const WORDS = 5;
+const TIP = 5; // x | y << 8
+const WORDS = 6;
 const PICTURES_AT = WORDS * 4 + POINTER_BYTES;
 const PLACE_BYTES = PICTURE_BYTES + PALETTE_BYTES + WINDOW_BYTES;
 
@@ -114,9 +121,10 @@ export class FrontBuffer {
     }
 
     /** Passes on the mouse pointer as it is now. If the page looks just while it changes, it sees half of it for one of its pictures. */
-    public point({ state, image, hotSpot }: Pointer): void {
+    public point({ state, image, hotSpot, tip: [x, y] }: Pointer): void {
         this.#pointerImage.set(image);
         Atomics.store(this.#words, HOT_SPOT, hotSpot);
+        Atomics.store(this.#words, TIP, x | y << 8);
         Atomics.store(this.#words, POINTER_STATE, POINTER_STATES.indexOf(state));
     }
 
@@ -127,7 +135,8 @@ export class FrontBuffer {
 
     // ------------------------------------------------------------ the page
     public get pointer(): Pointer {
-        return { state: POINTER_STATES[Atomics.load(this.#words, POINTER_STATE)]!, image: this.#pointerImage, hotSpot: Atomics.load(this.#words, HOT_SPOT) };
+        const tip = Atomics.load(this.#words, TIP);
+        return { state: POINTER_STATES[Atomics.load(this.#words, POINTER_STATE)]!, image: this.#pointerImage, hotSpot: Atomics.load(this.#words, HOT_SPOT), tip: [tip & 0xFF, tip >> 8] };
     }
 
     /** Changes at least 7 times a second where a finger that touches the screen holds the left button at once: in the streets, and in a window with held buttons. */

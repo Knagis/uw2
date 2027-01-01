@@ -299,6 +299,19 @@ test("a mouse button held on less goes on, while the pointer is there", () => {
     assert.deepEqual(cursorsWith([...RATIONS, hold(150), nothing, ESC], ["hold_less_more"], { saves: AT_SEA, look: water }).slice(3), ["99", "99", "99"], "a click is one step");
 });
 
+test("quick clicks on less all count at once, and nothing goes on when he stops", () => {
+    const quickly = (clicks: number) => (player: Player, at: number): void => {
+        player.plan({ at: at - 200, mouse: [...WATER_LESS] });
+        for (let i = 0; i < clicks; i++) {
+            player.plan({ at: at + 100 * i, mouse: [...WATER_LESS, 1] }, { at: at + 100 * i + 30, mouse: [...WATER_LESS, 0] });
+        }
+    };
+    for (const options of [["hold_less_more"], []] as const) {
+        const seen = (clicks: number): string[] => cursorsWith([...RATIONS, quickly(clicks), nothing, nothing, nothing, ESC], options, { saves: AT_SEA, look: water }).slice(3);
+        assert.deepEqual([seen(3).at(-1), ...seen(12).slice(3)], ["97", "88", "88"], "3 clicks are 3 steps, and 12 in 1.1 s are 12, right after the last one");
+    }
+});
+
 // ------------------------------------------------------------ ships and people are there at once after a menu
 /** The pixels of the 2 x 2 tiles at this place of the view (in tiles from its corner), as text. */
 function pixels_at(x: number, y: number): string {

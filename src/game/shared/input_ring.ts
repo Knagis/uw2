@@ -113,6 +113,8 @@ export interface InputSource {
     readonly mouseAt?: number | undefined;
     /** The number of the last input that take() returned. */
     readonly taken?: number;
+    /** So many inputs wait for take(). */
+    readonly waiting?: number;
     /**
      * Sleep this many milliseconds, or until there is something new since the last take() or wait(), or until the browser shows its next picture. True:
      * something new.
@@ -363,6 +365,10 @@ export class InputRing implements InputSource {
 
     public get taken(): number {
         return Atomics.load(this.#words, TAIL);
+    }
+
+    public get waiting(): number {
+        return Atomics.load(this.#words, HEAD) - Atomics.load(this.#words, TAIL);
     }
 
     public get pictures(): number {

@@ -18,6 +18,7 @@ import { idiv16, irem16, s16, u16, u8 } from "../../x86/int.ts";
 import { navigator_knows } from "../core/crew.ts";
 import { fleet_ptr, ship_ptr, ship_slot_ptr, supply_ptr } from "../core/tables.ts";
 import { opt } from "../options.ts";
+import { heading_at } from "../ui/compass.ts";
 import { input_poll, pointer_position } from "../ui/input.ts";
 import { set_pointer } from "../ui/menu.ts";
 import { npc_resolve_target } from "../world/fleet_day.ts";
@@ -247,10 +248,13 @@ export function pointer_in_view(): { readonly x: s16; readonly y: s16 } | undefi
     return x < 0 || x >= VIEW_SIZE || y < 0 || y >= VIEW_SIZE ? undefined : { x, y };
 }
 
-/** The pointer is an arrow that shows where a click would lead the fleet. */
+/** The squares of the headings, from north clockwise, as choose_pointer counts them. */
+const SQUARES: readonly number[] = [1, 2, -1, -4, -5, -6, -3, 0];
+
+/** The pointer is an arrow that shows where a click would lead the fleet. Option `compass_reach`: on the wheel, too. */
 function choose_pointer(): void {
-    const at = pointer_in_view();
-    const square = at && (at.x >> SQUARE_SHIFT) - 3 * (at.y >> SQUARE_SHIFT);
+    const at = pointer_in_view(), heading = at || !opt.compass_reach ? undefined : heading_at(...pointer_position()); // the original looks only once
+    const square = at ? (at.x >> SQUARE_SHIFT) - 3 * (at.y >> SQUARE_SHIFT) : heading === undefined ? undefined : SQUARES[heading]!;
     const picture = square === undefined ? ELSEWHERE : u16(s16(square * POINTER_BYTES) + FIRST_POINTER);
     if (g.mouse_picture !== picture) {
         set_pointer(picture);

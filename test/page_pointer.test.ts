@@ -7,7 +7,8 @@ import { host } from "../src/game/machine/host.ts";
 import { dac, screen } from "../src/game/machine/vga.ts";
 import { ELSEWHERE, mousePlace } from "../src/game/shared/input_ring.ts";
 import { FrontBuffer, HEIGHT, WIDTH } from "../src/game/shared/front_buffer.ts";
-import type { u8 } from "../src/game/x86/int.ts";
+import { ARROW_POINTER, set_pointer } from "../src/game/main_exe/ui/menu.ts";
+import type { u16, u8 } from "../src/game/x86/int.ts";
 import { pointer_now, without_pointer } from "../src/game/worker/page_pointer.ts";
 import { Player } from "./live-player.ts";
 import { Enough, liveGame, playUntil, STREET, toStreet } from "./live-walk.ts";
@@ -53,6 +54,32 @@ test("the page gets the picture without the pointer, wherever that is, and the p
     g.mouse_present = 0 as u8;
     assert.equal(pointer_now(false).state, "hidden", "MAIN.EXE before it has found the mouse");
     mouse_init();
+});
+
+test("the arrows that show a way have their point under the hand on the page, the others their corner; for the game nothing changes", () => {
+    const { game } = liveGame(toStreet(new Player()), undefined, true);
+    playUntil(game, () => game.start(), () => true);
+    /** What is seen of the pointer with this picture: its pixels, column and row. */
+    const seen = (): (readonly [number, number])[] => {
+        const { image } = pointer_now(false);
+        return Array.from({ length: 24 * 24 }, (_, i) => [i % 24, Math.trunc(i / 24)] as const).filter(([x, y]) => ((image[3 * y + (x >> 3)]! << (x & 7)) & 0x80) === 0);
+    };
+    // where each of them points: right, down
+    const WAYS: readonly (readonly [u16, number, number])[] = [
+        [0x2600, -1, 1], [0x2690, 0, 1], [0x2720, 1, 1], [0x27B0, -1, 0], [0x28D0, 1, 0], [0x2960, -1, -1], [0x29F0, 0, -1], [0x2A80, 1, -1],
+    ] as [u16, number, number][];
+    for (const [picture, right, down] of WAYS) {
+        set_pointer(picture);
+        const { tip: [x, y], hotSpot } = pointer_now(false), pixels = seen(), far = (at: readonly [number, number]): number => right * at[0] + down * at[1];
+        assert.equal(hotSpot, 0);
+        assert.ok(pixels.some((at) => at[0] === x && at[1] === y), `${picture.toString(16)} is empty at its point`);
+        assert.ok(far([x, y]) >= Math.max(...pixels.map(far)) - 1, `${picture.toString(16)}: ${x} ${y} isn't its point`);
+    }
+    set_pointer(ARROW_POINTER);
+    assert.deepEqual([pointer_now(false).tip, pointer_now(false).hotSpot], [[0, 0], 0]);
+    set_pointer(0x2840 as u16);
+    assert.deepEqual([pointer_now(false).tip, pointer_now(false).hotSpot], [[0, 0], 16], "the steering wheel has its middle there, for the game, too");
+    set_pointer(ARROW_POINTER);
 });
 
 test("without a mouse there is no pointer", () => {

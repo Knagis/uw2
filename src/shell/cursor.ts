@@ -2,7 +2,7 @@
 //
 // Chromium and Firefox take pictures of up to 128 pixels as a cursor. One of more than 32 they don't show where it would reach over the edge of the window, so that no page can paint over the
 // browser. There, and where the game is shown so large that a cursor would be too small for it, an element of the page is moved in its place. That is a picture behind the hand.
-import { type Pointer, POINTER_SIZE } from "../game/shared/front_buffer.ts";
+import { type Pointer, POINTER_SIZE, type Tip } from "../game/shared/front_buffer.ts";
 import { cssColor } from "./present.ts";
 
 /** Pixels of the page. */
@@ -21,7 +21,8 @@ interface Look {
     readonly image: HTMLCanvasElement;
     readonly width: number;
     readonly height: number;
-    readonly hotSpot: number;
+    /** What is under the hand. */
+    readonly spot: Tip;
     /** For the style of the canvas. */
     readonly cursor: string;
 }
@@ -99,8 +100,8 @@ export class Cursor {
         if (!look) {
             return;
         }
-        const { width, height, hotSpot } = look, [left, top] = [this.#x - hotSpot, this.#y - hotSpot];
-        const nearEdge = (hotSpot > 0 && Math.min(left, top) < BEFORE_EDGE) || left + width > innerWidth - BEFORE_EDGE || top + height > innerHeight - BEFORE_EDGE;
+        const { width, height, spot } = look, [left, top] = [this.#x - spot[0], this.#y - spot[1]];
+        const nearEdge = (spot[0] > 0 && left < BEFORE_EDGE) || (spot[1] > 0 && top < BEFORE_EDGE) || left + width > innerWidth - BEFORE_EDGE || top + height > innerHeight - BEFORE_EDGE;
         const largest = Math.max(width, height), byElement = largest > LARGEST || (largest > ALWAYS_SHOWN && nearEdge);
         this.#element.hidden = !byElement || !this.#over;
         if (byElement) {
@@ -115,13 +116,14 @@ export class Cursor {
         }
     }
 
-    #lookOf({ image, hotSpot }: Pointer, palette: Uint8Array, scale: number): Look {
+    #lookOf({ image, hotSpot, tip }: Pointer, palette: Uint8Array, scale: number): Look {
         const dots = devicePixelRatio, size = Math.max(Math.round(POINTER_SIZE * scale * dots), 1);
         const [white, black] = [cssColor(palette, WHITE), cssColor(palette, BLACK)];
-        const name = [...image, size, dots, hotSpot, white, black].join();
+        const spot: Tip = [(hotSpot + tip[0]) * scale, (hotSpot + tip[1]) * scale];
+        const name = [...image, size, dots, ...spot, white, black].join();
         let look = this.#looks.get(name);
         if (!look) {
-            look = draw(image, size, dots, hotSpot * scale, white, black);
+            look = draw(image, size, dots, spot, white, black);
             if (this.#looks.size === KEPT) {
                 this.#looks.delete(this.#looks.keys().next().value!);
             }
@@ -132,7 +134,7 @@ export class Cursor {
 }
 
 /** `size`: of all 24 pixels, in those of the screen; `dots` of them are one of the page. What is transparent at the right and below is left out, so that the browser has less reason to refuse it. */
-function draw(bits: Uint8Array, size: number, dots: number, hotSpot: number, white: string, black: string): Look {
+function draw(bits: Uint8Array, size: number, dots: number, hotSpot: Tip, white: string, black: string): Look {
     const HALF = bits.length / 2;
     const bit = (from: number, x: number, y: number): boolean => ((bits[from + y * (POINTER_SIZE / 8) + (x >> 3)]! << (x & 7)) & 0x80) !== 0;
     const pixels = Array.from({ length: POINTER_SIZE ** 2 }, (_, i) => ({ x: i % POINTER_SIZE, y: Math.trunc(i / POINTER_SIZE) })).flatMap(({ x, y }) =>
@@ -151,9 +153,9 @@ function draw(bits: Uint8Array, size: number, dots: number, hotSpot: number, whi
         context.fillStyle = color;
         context.fillRect(at(x), at(y), at(x + 1) - at(x), at(y + 1) - at(y));
     }
-    const spot = Math.round(hotSpot);
+    const spot: Tip = [Math.round(hotSpot[0]), Math.round(hotSpot[1])];
     return {
-        image, width: width / dots, height: height / dots, hotSpot: spot,
-        cursor: `image-set(url("${image.toDataURL()}") ${dots}x) ${spot} ${spot}, none`,
+        image, width: width / dots, height: height / dots, spot,
+        cursor: `image-set(url("${image.toDataURL()}") ${dots}x) ${spot[0]} ${spot[1]}, none`,
     };
 }

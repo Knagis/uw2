@@ -139,6 +139,10 @@ export class Player implements InputSource {
         this.#arrive();
         return this.#waiting.shift();
     }
+    public get waiting(): number {
+        this.#arrive();
+        return this.#waiting.length;
+    }
     public get pictures(): number {
         return this.pictureEvery > 0 ? Math.floor(this.real / this.pictureEvery) : 0;
     }

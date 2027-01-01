@@ -68,6 +68,12 @@ const MOUSE_STEP = 8;
 
 /** Pixels of the view's corner and of a tile. */
 const VIEW_LEFT = 96, VIEW_TOP = 8, TILE = 16;
+/**
+ * Option `click_walks_there`: at the right of the map a click leads the hero to the right only as far as at its left, where the boxes are so wide. Farther on are the command buttons, and a click that
+ * misses one of them mustn't move him. Below the box are the rows of the compass, which has directions of its own.
+ */
+const MAP_RIGHT = 480, WALKS_TO = MAP_RIGHT + VIEW_LEFT, COMPASS_TOP = 272;
+const leads_nowhere = (x: s16, y: s16): boolean => x >= (y < COMPASS_TOP ? WALKS_TO : MAP_RIGHT);
 
 // ------------------------------------------------------------ arriving
 /** A port that the hero wasn't in before. If he comes from the sea, he stands in front of the Harbor. */
@@ -257,7 +263,7 @@ function direction_of(dx: s16, dy: s16): u8 {
 
 /**
  * Where the hero would walk with a click: the direction in which the mouse has moved, if that was far enough, else as before. Option `click_walks_there`: if the mouse has moved at all, or
- * `clicked`, the direction from the hero to the pointer, 0 if it is on him.
+ * `clicked`, the direction from the hero to the pointer, 0 if it is on him or so far to the right that it leads nowhere.
  */
 function mouse_direction(before: u8, clicked: boolean): u8 {
     const [dx, dy] = mouse_motion();
@@ -267,6 +273,9 @@ function mouse_direction(before: u8, clicked: boolean): u8 {
     }
     if (dx === 0 && dy === 0 && !clicked) {
         return before;
+    }
+    if (leads_nowhere(x, y)) {
+        return 0;
     }
     // from his middle; he is 2 x 2 tiles large
     const [to_x, to_y] = [s16(x - VIEW_LEFT - imul16(g.town_player_x + 1, TILE)), s16(y - VIEW_TOP - imul16(g.town_player_y + 1, TILE))];
@@ -475,6 +484,7 @@ export function port_action(from?: ResumePoint): u8 {
     }
     while (g.exit_code === 0 && g.cur_port !== ID_NONE && !time_abort_check()) {
         if (!from) {
+            host.forgetClicks(); // those meant for a talk mustn't lead him into the building again
             input_wait_release();
         }
         const ticks = town_loop(from);

@@ -5,13 +5,14 @@ import { g } from "../src/game/gen/globals.ts";
 import { Key } from "../src/game/kl/input/kbd.ts";
 import { setSceneShown } from "../src/game/machine/scene_trace.ts";
 import { type OptionId, opt, setOption } from "../src/game/main_exe/options.ts";
-import { set_hit_rect } from "../src/game/main_exe/ui/menu.ts";
+import { compass_at, heading_at } from "../src/game/main_exe/ui/compass.ts";
+import { set_hit_rect, WALKING_POINTERS } from "../src/game/main_exe/ui/menu.ts";
 import { type Area, item_at, ui_rect_selector } from "../src/game/main_exe/ui/picker.ts";
 import type { s16 } from "../src/game/x86/int.ts";
 import { Player } from "./live-player.ts";
 import { Enough, gameAtSea, liveGame, playUntil, STREET, toSea, toStreet } from "./live-walk.ts";
 
-const OPTIONS: readonly OptionId[] = ["click_walks_there", "click_beside_closes", "keys_ignore_pointer", "town_any_key_walks", "menu_keys", "hover_selects", "click_between_items", "map_scroll", "more_shortcuts"];
+const OPTIONS: readonly OptionId[] = ["click_walks_there", "click_beside_closes", "keys_ignore_pointer", "town_any_key_walks", "menu_keys", "hover_selects", "click_between_items", "compass_reach", "held_opens_nothing", "map_scroll", "more_shortcuts"];
 afterEach(() => {
     OPTIONS.forEach((id) => setOption(id, false));
     setSceneShown(undefined);
@@ -88,8 +89,84 @@ test("a click on a command button is no step", () => {
         assert.deepEqual([open.menu, closed.menu, closed.at], [`${IN_FLEET} items`, "none", open.at]);
         const without = inStreet(acts, ...others);
         assert.equal(without[2]!.menu, open.menu);
-        assert.notDeepEqual(without[3]!.at, without[2]!.at);
+        assert.equal(without[3]!.at.join() === without[2]!.at.join(), others.length > 0, "the original; there is nowhere to go from the buttons with click_walks_there");
     }
+});
+
+/** The compass of the streets is in the right corner below, and the wheel at sea a little higher. */
+const COMPASS: Spot = [548, 348], WHEEL: Spot = [552, 328];
+const from = ([x, y]: Spot, right: number, down: number): Spot => [x + right, y + down];
+
+test("right of the map a click leads the hero on as far as the boxes at its left are wide, and not below, beside the compass", () => {
+    const walked = (spot: Spot, ...options: OptionId[]): number => {
+        const seen = inStreet([move(spot), hold(spot, 1000)], "click_walks_there", "town_any_key_walks", ...options);
+        return seen.at(-1)!.at[0] - seen[0]!.at[0];
+    };
+    assert.deepEqual([[490, 200], [575, 200], [576, 200], [617, 200], [490, 300], [617, 420]].map(([x, y]) => walked([x!, y!]) > 0), [true, true, false, false, false, false]);
+});
+
+test("the compass reaches farther, its directions have no gaps, and the pointer shows them", () => {
+    const WAYS: readonly (readonly [Spot, Spot])[] = [[[0, -70], [0, -1]], [[61, 0], [1, 0]], [[30, 42], [0, 1]], [[-66, 0], [-1, 0]], [[40, 30], [1, 0]]];
+    for (const [[right, down], way] of WAYS) {
+        const spot = from(COMPASS, right, down), pictures: number[] = [];
+        const walks = (...options: OptionId[]): Spot => {
+            const seen = play(toStreet(new Player()), STREET + 2000, [move(spot), hold(spot, 400)], ["click_walks_there", "town_any_key_walks", ...options], undefined, () => pictures.push(g.mouse_picture));
+            return [Math.sign(seen.at(-1)!.at[0] - seen[0]!.at[0]), Math.sign(seen.at(-1)!.at[1] - seen[0]!.at[1])];
+        };
+        const first = walks("compass_reach");
+        assert.ok(way[1] < 0 ? first[0] === 0 : first.join() === way.join(), `${right} ${down}: ${first.join()}`); // up there is the Harbor
+        assert.deepEqual(pictures, [0x2570, WALKING_POINTERS[way[1] < 0 ? 0 : way[0] > 0 ? 1 : way[1] > 0 ? 2 : 3], pictures[2]], "only over it");
+        assert.deepEqual(walks(), [0, 0], "the original");
+        assert.equal(pictures[4], 0x2570);
+    }
+});
+
+test("each rectangle of the original is in the direction that it has now", () => {
+    inStreet([]);
+    setOption("compass_reach", true);
+    for (let i = 0; i < 8; i++) {
+        const { left, right, top, bottom } = g.town_click_areas(i);
+        assert.equal(compass_at(((left + right) >> 1) as s16, ((top + bottom) >> 1) as s16), i & 3);
+        const { x, y, w, h } = g.sea_buttons(i);
+        assert.equal(heading_at((x + (w >> 1)) as s16, (y + (h >> 1)) as s16), i);
+    }
+    const around = (find: (x: s16, y: s16) => number | undefined, [x, y]: Spot, reach: number): string =>
+        [...new Set(Array.from({ length: 360 }, (_, i) => find(Math.round(x + reach * Math.sin(i * Math.PI / 180)) as s16, Math.round(y - reach * Math.cos(i * Math.PI / 180)) as s16)))].join();
+    assert.deepEqual([around(compass_at, COMPASS, 60), around(compass_at, COMPASS, 74)], ["0,1,2,3", ""]);
+    assert.deepEqual([around(heading_at, WHEEL, 62), around(heading_at, WHEEL, 98)], ["0,1,2,3,4,5,6,7", ""]);
+    assert.deepEqual([compass_at(...COMPASS as [s16, s16]), heading_at(...WHEEL as [s16, s16])], [undefined, undefined], "the middle");
+    setOption("compass_reach", false);
+    assert.deepEqual([compass_at(552, 300), heading_at(552, 270)], [undefined, undefined]);
+});
+
+test("at sea the wheel reaches farther, and the pointer shows its headings", () => {
+    const saves = gameAtSea(), spots = [from(WHEEL, -64, -62), from(WHEEL, 28, 70), from(WHEEL, 64, 22)];
+    const steered = (...options: OptionId[]): (readonly [number, number])[] => {
+        const seen: (readonly [number, number])[] = [];
+        play(toSea(toStreet(new Player()), STREET + 500), STREET + 9000, spots.flatMap((spot) => [move(spot), click(spot)]), options, saves, () => seen.push([g.hero_fleet.heading, g.mouse_picture]));
+        return seen.filter((_, i) => i > 0 && i % 2 === 0);
+    };
+    const [NW, S, E] = [0x2960, 0x2690, 0x28D0];
+    assert.deepEqual(steered("compass_reach"), [[7, NW], [4, S], [2, E]]);
+    assert.ok(new Set(steered().map(([heading]) => heading)).size === 1, "the original: nothing is there");
+});
+
+test("who holds the button to walk or to steer opens nothing with it", () => {
+    const held = (from: Spot, to: Spot): Act => ({
+        does: (player, at) => player.plan({ at, mouse: [...from, 1] }, { at: at + 400, mouse: to }, { at: at + 900, mouse: NOWHERE }, { at: at + 1200, mouse: [...NOWHERE, 0] }), ms: 2500,
+    });
+    const acts = [move(beside(-60, 5)), held(beside(-60, 5), FLEET), click(INFO)], ON: readonly OptionId[] = ["click_walks_there", "town_any_key_walks", "held_opens_nothing"];
+    assert.deepEqual(inStreet(acts, ...ON).slice(2).map(({ menu }) => menu), ["none", `${IN_INFO} items`], "a click on a button opens its menu as always");
+    assert.equal(inStreet(acts, "click_walks_there", "town_any_key_walks")[2]!.menu, `${IN_FLEET} items`, "the original");
+
+    const saves = gameAtSea(), atSea = (to: Spot, options: readonly OptionId[] = [], start: Spot = [300, 30]): string =>
+        play(toSea(toStreet(new Player()), STREET + 500), STREET + 9000, [held(start, to)], options, saves).at(-1)!.menu;
+    assert.deepEqual([atSea(FLEET), atSea(FLEET, ["held_opens_nothing"])], [`${IN_FLEET} items`, "none"]);
+    assert.notEqual(atSea(WHEEL), "none", "the original asks for a destination as soon as the pointer comes over the wheel's hub");
+    const SPOKE = from(WHEEL, 0, -50);
+    assert.notEqual(atSea(WHEEL, [], SPOKE), "none");
+    assert.deepEqual([atSea(WHEEL, ["held_opens_nothing"]), atSea(WHEEL, ["held_opens_nothing", "compass_reach"], SPOKE)], ["none", "none"]);
+    assert.notEqual(atSea(WHEEL, ["held_opens_nothing", "compass_reach"], WHEEL), "none", "a click on the hub itself");
 });
 
 test("F4 is F4, wherever the mouse lies: in the street, and at sea while the time stands still", () => {

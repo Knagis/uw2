@@ -36,6 +36,7 @@ jobs:
             - run: npm ci --ignore-scripts --no-audit --no-fund
 
             # Not with "npm run", which would print the address as part of its command. Only these two steps know the secrets.
+            # If a download fails, e.g. because the other server is busy, each is tried once more after a minute.
             - name: Download the original game
               env:
                   GAME_ZIP: ${{ secrets.GAME_ZIP }}
@@ -44,7 +45,11 @@ jobs:
                       echo "::error::The secret GAME_ZIP is missing or no address: it is that of a zip file with the original DOS game"
                       exit 1
                   fi
-                  node scripts/original.ts "$GAME_ZIP"
+                  node scripts/original.ts "$GAME_ZIP" || {
+                      echo "::warning::The game couldn't be downloaded. Once more in 60 seconds"
+                      sleep 60
+                      node scripts/original.ts "$GAME_ZIP"
+                  }
             - name: Download the CD soundtrack
               env:
                   MUSIC_ZIP: ${{ secrets.MUSIC_ZIP }}
@@ -57,7 +62,11 @@ jobs:
                       echo "::error::The secret MUSIC_ZIP is no address"
                       exit 1
                   fi
-                  node scripts/music.ts "$MUSIC_ZIP"
+                  node scripts/music.ts "$MUSIC_ZIP" || {
+                      echo "::warning::The CD soundtrack couldn't be downloaded. Once more in 60 seconds"
+                      sleep 60
+                      node scripts/music.ts "$MUSIC_ZIP"
+                  }
 
             - run: npm run typecheck
             - run: npm run build

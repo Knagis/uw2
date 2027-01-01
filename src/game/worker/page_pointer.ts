@@ -5,10 +5,16 @@ import { C, CODE } from "../kl/gfx/code_segment.ts";
 import { host } from "../machine/host.ts";
 import { ram } from "../machine/mem.ts";
 import { runningProgram } from "../machine/programs.ts";
-import { type Pointer, POINTER_SIZE, WIDTH } from "../shared/front_buffer.ts";
+import { type Pointer, POINTER_SIZE, type Tip, WIDTH } from "../shared/front_buffer.ts";
 
 /** Bytes of a row on the screen, and in what the game has kept from behind the pointer; that has a row of each plane in turn. */
 const PITCH = WIDTH / 8, KEPT = 4, PLANES = 4;
+
+/** The points of the arrows that show a way, by their places in g.frame_gfx (g.mouse_picture): down left, down, down right, left, right, up left, up, up right. All others point with their corner. */
+const TIPS: Readonly<Record<number, Tip>> = {
+    0x2600: [3, 20], 0x2690: [12, 22], 0x2720: [20, 20], 0x27B0: [1, 12], 0x28D0: [22, 12], 0x2960: [3, 3], 0x29F0: [12, 1], 0x2A80: [20, 3],
+};
+const CORNER: Tip = [0, 0];
 
 const bytes = (at: number, size: number): Uint8Array => ram.readCopy((CODE << 4) + at, size);
 
@@ -28,6 +34,7 @@ export function pointer_now(inPicture: boolean): Pointer {
         state: !host.hasMouse ? "none" : !hasPointer() || ram.rd8(CODE, C.pointer_on) === 0 ? "hidden" : shown,
         image: bytes(C.pointer_picture, 2 * 3 * POINTER_SIZE),
         hotSpot: g.mouse_offset,
+        tip: TIPS[g.mouse_picture] ?? CORNER,
     };
 }
 

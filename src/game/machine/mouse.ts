@@ -19,6 +19,8 @@ export interface MouseState {
     tells: boolean;
     /** It has moved, and the game hasn't been told yet. */
     news: boolean;
+    /** Where the pointer was when a button went down the last time. */
+    pressed?: { readonly x: number; readonly y: number };
 }
 
 /** The driver after its reset. */
@@ -38,6 +40,10 @@ export class Mouse {
     public get buttons(): u8 {
         return this.#state.buttons;
     }
+    /** Where the pointer was when a button went down the last time. */
+    public get pressed(): { readonly x: u16; readonly y: u16 } | undefined {
+        return this.#state.pressed as { readonly x: u16; readonly y: u16 } | undefined;
+    }
 
     // ------------------------------------------------------------ the hand
     /** The mouse goes there. At a limit the pointer stays, but the way counts; not if it `jumps`. */
@@ -55,6 +61,10 @@ export class Mouse {
 
     /** These buttons are pressed now. The game isn't told, it has to ask. */
     public press(buttons: u8): void {
+        const { x, y } = this.#state;
+        if ((buttons & ~this.#state.buttons) !== 0) {
+            this.#state.pressed = { x, y };
+        }
         this.#state.buttons = buttons;
     }
 

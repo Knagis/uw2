@@ -3,9 +3,11 @@ import { g } from "../../gen/globals.ts";
 import { dos_disk_reset } from "../../kl/fileio/file.ts";
 import { kbd_flush, kbd_get_key_flush, kbd_hit_c, Key } from "../../kl/input/kbd.ts";
 import { mouse_any_button, mouse_buttons, mouse_get_pos } from "../../kl/input/mouse.ts";
+import { host } from "../../machine/host.ts";
 import { ds } from "../../machine/mem.ts";
 import { withBuffer } from "../../machine/stack.ts";
-import { type s16, u16, type u8 } from "../../x86/int.ts";
+import { gameRow } from "../../machine/vga.ts";
+import { s16, u16, type u8 } from "../../x86/int.ts";
 import { opt } from "../options.ts";
 import { closing_key } from "./shortcuts.ts";
 
@@ -18,6 +20,15 @@ export function pointer_position(): readonly [s16, s16] {
         mouse_get_pos(p, u16(p + 2));
         return [ds.rds16(p), ds.rds16(p + 2)];
     });
+}
+
+/**
+ * Option `held_opens_nothing`: has the button that is pressed now gone down somewhere else than on this area? Then the player holds it to walk or to steer, and hasn't meant what is there. The
+ * original can't tell.
+ */
+export function is_old_click(is_on: (x: s16, y: s16) => boolean): boolean {
+    const began = opt.held_opens_nothing ? host.pressed : undefined;
+    return began !== undefined && !is_on(s16(began.x), s16(began.y - gameRow(0)));
 }
 
 /** 1: a mouse button is pressed, 2: a key is waiting, 0: neither. @addr 0FC4:33FE */

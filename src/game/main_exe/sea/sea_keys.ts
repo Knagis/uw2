@@ -12,7 +12,8 @@ import type { ResumePoint } from "../core/resume.ts";
 import { opt } from "../options.ts";
 import { behind_button, with_button } from "../port/command_panel.ts";
 import { open_shortcut } from "../port/shortcuts.ts";
-import { input_read_cmd_key, input_wait_release, LEFT_CLICK } from "../ui/input.ts";
+import { heading_at, HUB } from "../ui/compass.ts";
+import { input_read_cmd_key, input_wait_release, is_old_click, LEFT_CLICK } from "../ui/input.ts";
 import { ARROW_POINTER, set_pointer } from "../ui/menu.ts";
 import { map_arrow, shortcut_of } from "../ui/shortcuts.ts";
 import { sea_set_destination } from "./destination.ts";
@@ -23,7 +24,7 @@ import { sea_draw_side_panel } from "./side_panels.ts";
 import { sea_set_heading } from "./wheel.ts";
 
 /** g.sea_buttons: 8 headings, the hub, the command buttons. */
-const BUTTONS = 13, HUB = 8, FIRST_COMMAND = 9;
+const BUTTONS = 13, FIRST_COMMAND = 9;
 const NAVIGATION = 3; // of the command buttons
 /** g.sea_input_flags. */
 const PAUSED = 0x01, CLICKED = 0x02;
@@ -31,15 +32,18 @@ const LEFT_BUTTON = 0x81; // mouse_buttons
 
 /**
  * The area of g.sea_buttons with this key, or with the mouse pointer if that counts: after a click outside of the view, and while the time stands still. Option `keys_ignore_pointer`: then only for a
- * click. undefined: none.
+ * click. Option `compass_reach`: the headings reach farther. Option `held_opens_nothing`: the hub and the command buttons must have been pressed themselves. undefined: none.
  */
 function button_of(key: u8): number | undefined {
     const paused = (g.sea_input_flags & PAUSED) !== 0 && (key === LEFT_CLICK || !opt.keys_ignore_pointer);
     const pointer_counts = paused || (g.sea_input_flags & CLICKED) !== 0;
     const [pointer_x, pointer_y] = [g.sea_pointer_x, g.sea_pointer_y];
+    const heading = heading_at(pointer_x, pointer_y);
+    const is_click = key === LEFT_CLICK || (g.sea_input_flags & CLICKED) !== 0;
     for (let i = 0; i < BUTTONS; i++) {
         const area = g.sea_buttons(i);
-        const under_pointer = area.x <= pointer_x && pointer_x <= s16(area.x + area.w) && area.y <= pointer_y && pointer_y <= s16(area.y + area.h);
+        const is_on = (x: s16, y: s16): boolean => area.x <= x && x <= s16(area.x + area.w) && area.y <= y && y <= s16(area.y + area.h);
+        const under_pointer = i < HUB ? (opt.compass_reach ? i === heading : is_on(pointer_x, pointer_y)) : is_on(pointer_x, pointer_y) && !(is_click && is_old_click(is_on));
         if (area.key === key || (pointer_counts && under_pointer)) {
             return i;
         }

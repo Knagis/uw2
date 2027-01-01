@@ -41,7 +41,7 @@ const OPTIONS = Object.keys(opt) as OptionId[];
 /** Options for the keyboard and the mouse that are on unless the player has switched them off. */
 const AT_FIRST: readonly OptionId[] = [
     "intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "number_pad_steps",
-    "click_walks_there", "click_beside_closes", "keys_ignore_pointer", "hover_selects", "click_between_items", "number_pad_drag", "list_drag", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around",
+    "click_walks_there", "compass_reach", "held_opens_nothing", "click_beside_closes", "keys_ignore_pointer", "hover_selects", "click_between_items", "number_pad_drag", "list_drag", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around",
     "name_keys_move",
 ];
 

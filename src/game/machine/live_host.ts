@@ -53,6 +53,13 @@ const seconds = (n: number): number => Math.trunc(n * CLOCKS_PER_SECOND);
 const CLICK_LASTS = seconds(0.2), RELEASE_LASTS = seconds(0.05);
 /** The pointer stays so long where a button was pressed, and with the button still pressed where it's released: a finger is quick, and the game shall see where it took hold of something and where it let go. */
 const PLACE_LASTS = seconds(0.01);
+/**
+ * So many inputs are the release of a button and two more clicks. If more than that wait behind a click, the player clicks faster than the game can follow, and it's left out: or the game would go on
+ * with them when he has stopped. Three quick ones always count.
+ */
+const TWO_CLICKS_MORE = 5;
+/** After forgetClicks: a click that comes at most so many milliseconds of real time after the last one goes on with it. */
+const GOES_ON_MS = 400;
 /** A pointer that has gone so many pixels with a button pressed drags something. */
 const DRAGS_FROM = 8;
 /** A list goes on while the mouse holds an arrow of its scroll bar: for the first time after so many clocks, then this often. See Device.scrolled. */
@@ -137,6 +144,16 @@ export class LiveHost implements Device {
     #early: Input | undefined;
     /** So many questions about the mouse in a row had the same answer, with a button pressed. */
     #held = 0;
+    /** The button that is pressed makes something go on again and again (scrolled). */
+    #scrolls = false;
+    /** Since forgetClicks: the player may still go on clicking as before. */
+    #forgets = false;
+    /** So many of the inputs that wait are older than that. */
+    #old = 0;
+    /** A button that the player has pressed and the game doesn't know of: it has left that out. Until he releases it. */
+    #leftOut: Extract<Input, { readonly x: u16 }> | undefined;
+    /** When he pressed one the last time, in real time. */
+    #clickedAt = -Infinity;
     /** Reads so far, those of interrupt handlers not counted. */
     #reads = 0;
     #asked = -1;
@@ -225,6 +242,13 @@ export class LiveHost implements Device {
     public get arrows(): u8 {
         return this.#arrows;
     }
+    public get pressed(): { readonly x: u16; readonly y: u16 } | undefined {
+        return this.#mouse?.pressed;
+    }
+    public forgetClicks(): void {
+        this.#forgets = this.#again === undefined;
+        this.#old = this.#input.waiting ?? 0;
+    }
     public get arrowIsHeld(): boolean {
         return this.#arrowIsHeld;
     }
@@ -258,6 +282,9 @@ export class LiveHost implements Device {
 
     public sailing(on: Sailing): void {
         if (on !== this.#sailing && !(on === "covered" && this.#sailing === false)) { // a window somewhere else, or after something has taken the place of the view
+            if (on === true && this.#sailing === "covered") {
+                this.forgetClicks(); // those meant for a talk mustn't steer
+            }
             this.#sailing = on;
             this.#input.sailing?.(on);
         }
@@ -417,6 +444,7 @@ export class LiveHost implements Device {
             this.#toInterrupt();
         }
         this.#held = 0; // it doesn't only wait for the button
+        this.#scrolls = true;
     }
 
     public io(what: Io): u32 {
@@ -576,6 +604,9 @@ export class LiveHost implements Device {
             this.#receiveAgain(this.#again);
             return;
         }
+        if (this.#early && this.#busyUntil === this.#pressedAt + CLICK_LASTS && this.#isSeen()) {
+            this.#busyUntil = this.#pressedAt + PLACE_LASTS;
+        }
         if (this.#clock.now < this.#busyUntil) {
             this.#waited = true;
         }
@@ -589,6 +620,12 @@ export class LiveHost implements Device {
             } else if (!("wheel" in input) || (this.#wantsWheel && this.#mouse)) { // else it's lost, and not logged: a game played again doesn't need it
                 this.#apply(input);
             }
+        }
+        if (this.#leftOut && this.#clock.now >= this.#busyUntil && this.#realTime() - this.#clickedAt >= GOES_ON_MS) {
+            const held = this.#leftOut; // he means something else with it
+            this.#leftOut = undefined;
+            this.#forgets = false;
+            this.#click(held);
         }
         if (!this.#saveDue && this.#played >= SAVE_EVERY_MS) {
             this.#apply({ saveDue: true });
@@ -610,9 +647,41 @@ export class LiveHost implements Device {
         if (this.#clock.now < this.#busyUntil) {
             return undefined;
         }
-        const input = this.#early ?? this.#input.take();
+        const input = this.#early ?? this.#takeOne();
         this.#early = undefined;
         return input;
+    }
+
+    /** The next input from the page, without the clicks that don't count: see forgetClicks and TWO_CLICKS_MORE. */
+    #takeOne(): Input | undefined {
+        for (let input = this.#input.take(); input; input = this.#input.take()) {
+            const isOld = this.#old > 0;
+            this.#old -= isOld ? 1 : 0;
+            if (!("x" in input) || !this.#leavesOut(input, isOld)) {
+                return input;
+            }
+        }
+        return undefined;
+    }
+
+    #leavesOut(input: Extract<Input, { readonly x: u16 }>, isOld: boolean): boolean {
+        const before = this.#leftOut?.buttons ?? this.#mouse?.buttons ?? 0;
+        if ((input.buttons & ~before) === 0) {
+            const was = this.#leftOut;
+            this.#leftOut = undefined;
+            return was !== undefined;
+        }
+        const now = this.#realTime(), goesOn = now - this.#clickedAt < GOES_ON_MS;
+        this.#clickedAt = now;
+        this.#forgets &&= isOld || goesOn;
+        const isOut = this.#forgets || (this.#input.waiting ?? 0) > TWO_CLICKS_MORE;
+        this.#leftOut = isOut ? input : undefined;
+        return isOut;
+    }
+
+    /** Has the game seen the button, and only waits for its release, or does the same again until then? Then a click needn't last longer if something else waits behind it. */
+    #isSeen(): boolean {
+        return (this.#scrolls || this.#held >= WAITS_FOR_RELEASE) && (this.#input.waiting ?? 0) > 0;
     }
 
     #press({ key, repeat, arrows }: Extract<Input, { readonly key: u16 }>): void {
@@ -689,7 +758,7 @@ export class LiveHost implements Device {
         input = this.#withoutAskingButton(input, before);
         const { buttons } = input, place = mousePlace(input.x, input.y);
         if ((before & ~buttons) !== 0) {
-            const until = this.#pressedAt + (this.#drags(input) ? PLACE_LASTS : CLICK_LASTS);
+            const until = this.#pressedAt + (this.#drags(input) || this.#isSeen() ? PLACE_LASTS : CLICK_LASTS);
             if (now < until || place !== this.#mouseAt) {
                 this.#early = input;
                 this.#busyUntil = Math.max(until, now);
@@ -772,6 +841,7 @@ export class LiveHost implements Device {
             const before = this.#mouse.buttons, { now } = this.#clock;
             this.#mouse.moveTo(input.x, input.y, input.jumps);
             this.#mouse.press(input.buttons);
+            this.#scrolls &&= input.buttons === before;
             this.#pressedAt = (input.buttons & ~before) !== 0 ? now : this.#pressedAt;
             this.#busyUntil = (before & ~input.buttons) !== 0 ? now + RELEASE_LASTS : this.#busyUntil;
         } else if ("option" in input) {
@@ -829,6 +899,10 @@ export class LiveHost implements Device {
         this.#pressedPlace = ELSEWHERE;
         this.#busyUntil = 0;
         this.#early = undefined;
+        this.#leftOut = undefined;
+        this.#forgets = false;
+        this.#old = 0;
+        this.#scrolls = false;
         this.#held = 0;
         this.#wheel = 0;
         this.#wantsWheel = false;

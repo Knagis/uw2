@@ -6,6 +6,7 @@ import { g } from "../src/game/gen/globals.ts";
 import { host, Io } from "../src/game/machine/host.ts";
 import { CLOCKS_PER_SECOND } from "../src/game/machine/clock.ts";
 import { InputLog, unpack } from "../src/game/machine/input_log.ts";
+import type { LiveHost } from "../src/game/machine/live_host.ts";
 import { Mouse } from "../src/game/machine/mouse.ts";
 import type { SavedGame } from "../src/game/main_exe/live_game.ts";
 import { decode, ELSEWHERE, encode, type Input, InputRing, mousePlace } from "../src/game/shared/input_ring.ts";
@@ -169,10 +170,13 @@ test("what waits until a click is over isn't late for the timing strip", () => {
 test("a click is long enough for the game to notice, and its place is where it was", () => {
     const { player, live } = start(new Player(), true);
     /** Asks for buttons and place until `ms` later; what was new, and after how many milliseconds. */
-    const changes = (ms: number): string[] => {
+    const changes = (ms: number, onlyWaits = false): string[] => {
         const found: string[] = [], from = live.now;
         for (let last = ""; live.now < from + ms * CLOCKS_PER_SECOND / 1000;) {
             const { x, y, buttons } = host.mouse(0x03), now = `${buttons} at ${x} ${y}`;
+            if (!onlyWaits) {
+                host.key(1); // else it looks for nothing but the release, so it has seen the button
+            }
             if (now !== last) {
                 found.push(`${now} after ${Math.round((live.now - from) * 1000 / CLOCKS_PER_SECOND / 10) * 10}`);
                 last = now;
@@ -191,10 +195,71 @@ test("a click is long enough for the game to notice, and its place is where it w
     player.plan({ at: 0, mouse: [300, 200, 1] }, { at: 0, mouse: [300, 200, 0] }, { at: 0, mouse: [300, 200, 2] }, { at: 0, mouse: [300, 200, 0] });
     assert.deepEqual(changes(600), ["1 at 300 240 after 0", "0 at 300 240 after 200", "2 at 300 240 after 250", "0 at 300 240 after 450"]);
 
+    // the same if the game waits for the release: the first one is over at once, for the second one has come. That one lasts as long as it does on a PC
+    const begin = player.real;
+    player.plan({ at: begin, mouse: [300, 200, 1] }, { at: begin, mouse: [300, 200, 0] }, { at: begin, mouse: [300, 200, 2] }, { at: begin, mouse: [300, 200, 0] });
+    assert.deepEqual(changes(600, true), ["1 at 300 240 after 0", "0 at 300 240 after 10", "2 at 300 240 after 60", "0 at 300 240 after 260"]);
+
     // a long press isn't longer, and the pointer moves meanwhile
     const now = player.real;
     player.plan({ at: now, mouse: [300, 200, 1] }, { at: now + 100, mouse: [310, 200] }, { at: now + 400, mouse: [310, 200, 0] });
     assert.deepEqual(changes(500).map((change) => change.replace(/ after .*/, "")), ["1 at 300 240", "1 at 310 240", "0 at 310 240"]);
+});
+
+/** The player clicks at once and then every `every` milliseconds, `clicks` times, each for 50 ms. */
+const clicksFast = (player: Player, clicks: number, every = 120, x = 300): Player =>
+    player.plan(...Array.from({ length: clicks }, (_, i) => [{ at: player.real + i * every, mouse: [x, 200, 1] as const }, { at: player.real + i * every + 50, mouse: [x, 200, 0] as const }]).flat());
+
+/** How many clicks a game sees that does something else for `busy` ms of them, and then for `looks` ms only looks at the mouse between other things, as the streets do. */
+function clicksSeen(player: Player, live: LiveHost, busy: number, looks: number, arrives = false): number {
+    const until = (ms: number, each: () => void): void => {
+        for (const end = live.now + ms * CLOCKS_PER_SECOND / 1000; live.now < end;) {
+            each();
+        }
+    };
+    until(busy, () => host.busy(CLOCKS_PER_SECOND / 100));
+    if (arrives) {
+        host.forgetClicks();
+    }
+    let seen = 0, before = 0;
+    until(looks, () => {
+        const { buttons } = host.mouse(0x03);
+        host.key(1);
+        seen += buttons !== 0 && before === 0 ? 1 : 0;
+        before = buttons;
+    });
+    return seen;
+}
+
+test("who clicks faster than the game can follow: it doesn't go on when he has stopped", () => {
+    const { player, live } = start(new Player(), true);
+    assert.equal(clicksSeen(clicksFast(player, 20), live, 20 * 120, 3000), 3, "of 20 clicks during a pause of the game the last ones");
+    assert.equal(clicksSeen(clicksFast(player, 3), live, 0, 3000), 3, "three quick ones are all there");
+    assert.equal(clicksSeen(clicksFast(player, 20, 300), live, 0, 8000), 20, "and so are those that it can follow");
+});
+
+test("what was clicked before something else is on the screen doesn't count there, nor what goes on with it; a new click does, and a button that stays down", () => {
+    const { player, live } = start(new Player(), true);
+    assert.equal(clicksSeen(clicksFast(player, 20), live, 1200, 3000, true), 0, "10 during a talk, and 10 in the street before he has seen it");
+    assert.equal(clicksSeen(clicksFast(player, 1), live, 0, 1000), 1, "a click after that");
+    player.plan({ at: player.real + 2000, mouse: [300, 200, 1] }, { at: player.real + 2040, mouse: [300, 200, 0] });
+    assert.equal(clicksSeen(player, live, 1000, 2000, true), 1, "the first one that comes later");
+    // the last one of five stays down: after a moment the hero walks
+    clicksFast(player, 5).plan({ at: player.real + 5 * 120, mouse: [300, 200, 1] }, { at: player.real + 2500, mouse: [300, 200, 0] });
+    host.forgetClicks();
+    const from = live.now, down: number[] = [];
+    while (live.now < from + 3 * CLOCKS_PER_SECOND) {
+        if (host.mouse(0x03).buttons !== 0) {
+            down.push((live.now - from) / CLOCKS_PER_SECOND);
+        }
+        host.key(1);
+    }
+    assert.ok(Math.abs(down[0]! - 1.0) < 0.06 && Math.abs(down.at(-1)! - 2.5) < 0.06, `${down[0]} to ${down.at(-1)}`);
+    assert.deepEqual(host.pressed, { x: 300, y: 240 });
+    // a key isn't forgotten
+    player.plan({ at: player.real, input: { key: ENTER } });
+    host.forgetClicks();
+    assert.equal(host.key(0), ENTER);
 });
 
 test("a quick finger: the game sees where it took hold of something, and where it let go", () => {

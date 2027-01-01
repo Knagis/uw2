@@ -2,6 +2,14 @@
 
 The first checkpoint isn't listed.
 
+## 2027-01-01
+
+- Compass and steering wheel: increased area that registers clicks/touches.
+- Holding the button to walk or steer no longer activates the menu buttons or activates destination mode (click the center of the steering wheel for that).
+- Rapid clicks no longer pile up (for example, they would previously register as movement after finishing a dialogue).
+- The arrow pointers point with their tip.
+- Added screenshots to README.
+
 ## 2026-12-30 (2)
 
 - **What each option does:** `docs/` describes every fix, convenience and balance change with its numbers and examples, and has maps of the world in January and July.

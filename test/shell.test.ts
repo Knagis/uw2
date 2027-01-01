@@ -315,7 +315,7 @@ test("settings survive, the speeds too, and nonsense in their place does no harm
     const storage = { getItem: (name: string) => stored.get(name) ?? null, setItem: (name: string, value: string) => void stored.set(name, value) };
     const atFirst = {
         speed: 1, atSea: 1, music: 1, effects: 1, cd: true, walkOn: true, smooth: false, clouds: false, mouse: true, pointerInPicture: false, begun: false, askedBalance: false,
-        options: ["intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "click_walks_there", "click_beside_closes", "hover_selects", "click_between_items", "keys_ignore_pointer", "number_pad_drag", "list_drag", "number_pad_steps", "name_keys_move", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around"],
+        options: ["intro_one_key", "ending_skip", "town_any_key_walks", "menu_keys", "more_shortcuts", "arrow_keys_steer", "battle_course_keys", "click_walks_there", "click_beside_closes", "hover_selects", "click_between_items", "compass_reach", "held_opens_nothing", "keys_ignore_pointer", "number_pad_drag", "list_drag", "number_pad_steps", "name_keys_move", "mouse_wheel", "hold_less_more", "town_diagonals", "click_on_bars", "look_around"],
     };
     assert.deepEqual(loadSettings(storage, AMERICAN), atFirst);
     saveSettings({ speed: 2, atSea: 4, music: 0.25, effects: 0, cd: false, walkOn: false, smooth: true, clouds: true, mouse: false, pointerInPicture: true, begun: true, askedBalance: true, options: ["leap_year"] }, storage, AMERICAN);
@@ -552,7 +552,7 @@ test("no browser arrow over the picture where the game has no pointer of its own
     assert.equal(show(400, "hidden"), "none", "from the intro to the title menu, and in an ending");
     assert.equal(show(410, "none"), "", "a PC without a mouse: the arrow, while the mouse moves");
     assert.equal(show(420, "none", true), "none");
-    worker.point({ state: "none", image: new Uint8Array(144), hotSpot: 0 });
+    worker.point({ state: "none", image: new Uint8Array(144), hotSpot: 0, tip: [0, 0] });
     assert.equal(page.pointer.state, "none");
 });
 

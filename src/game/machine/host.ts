@@ -55,6 +55,13 @@ export interface Device {
      * time. So a live game waits in here, or a click would lead to the end of the list. Recordings don't need it.
      */
     scrolled?(): void;
+    /** Where the pointer was in the picture of 640 x 480 when a mouse button went down the last time. Undefined: unknown. Only for option `held_opens_nothing`, the original can't ask that. */
+    readonly pressed?: { readonly x: u16; readonly y: u16 } | undefined;
+    /**
+     * Something else is on the screen now, and the clicks that were meant for what was there before don't count: those that still wait, and those with which the player goes on clicking as quickly.
+     * A PC has no such clicks: it only says which button is pressed now, and quick ones get lost, while a live game keeps each until the game has seen it. No read.
+     */
+    forgetClicks?(): void;
     /** The arrow keys that were held when the player pressed one the last time (shared/arrows.ts). 0: unknown. Only for option `arrow_keys_steer`, the original can't ask that. */
     readonly arrows?: u8;
     /** The last arrow key came again because the player holds it. Only for option `number_pad_steps`, the original can't ask that. */
@@ -154,6 +161,12 @@ class Host implements Device {
     }
     public get irq0(): number {
         return this.#now.irq0 ?? 0;
+    }
+    public get pressed(): { readonly x: u16; readonly y: u16 } | undefined {
+        return this.#now.pressed;
+    }
+    public forgetClicks(): void {
+        this.#now.forgetClicks?.();
     }
     public get arrows(): u8 {
         return this.#now.arrows ?? 0;

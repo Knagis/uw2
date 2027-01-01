@@ -375,6 +375,7 @@ export const opt = {
      * **Mouse: a click in the street leads the hero there.**
      * - Off (original): he takes steps in the direction in which the mouse was moved last, wherever the pointer is.
      * - On: he walks towards the pointer as long as the button is held, the longer way first, and stops when he is there. Houses in his way he goes around, as with the arrow keys.
+     *   Right of the map a click only counts in the first 96 pixels, which is how wide the boxes at its left are, and not in the rows of the compass: farther on are the command buttons.
      * - Side effects: none. The directions are walked as in the original.
      * - Takes effect: at once.
      */
@@ -413,6 +414,28 @@ export const opt = {
      */
     get click_between_items(): boolean {
         return on.has("click_between_items");
+    },
+    /**
+     * **Mouse: the compass of the streets and the wheel at sea reach farther.**
+     * - Off (original): each direction is a small rectangle on its arrow or spoke, which ends about 50 pixels from the middle of the compass and 70 from that of the wheel; those of the compass lie a little too low. Between them a click does nothing, or
+     *   in the streets something else. And the pointer over them is the plain arrow.
+     * - On: each is a quarter of a circle of 72 pixels, or an eighth of one of 96, without gaps; not under the command buttons. The pointer there is the arrow of that way. The hub of the wheel, with
+     *   which one chooses a destination, stays as it is.
+     * - Side effects: none. For fingers: they miss such a small place easily.
+     * - Takes effect: at once.
+     */
+    get compass_reach(): boolean {
+        return on.has("compass_reach");
+    },
+    /**
+     * **Mouse: a button that is held to walk or to steer opens no menu.**
+     * - Off (original): the menu of a command button opens as soon as the pointer comes there with the button pressed, and at sea the choice of a destination on the wheel's hub.
+     * - On: only if the button was pressed there. Else nothing happens there: the hero stands, and the fleet keeps its course.
+     * - Side effects: none.
+     * - Takes effect: at once.
+     */
+    get held_opens_nothing(): boolean {
+        return on.has("held_opens_nothing");
     },
     /**
      * **Mouse: the pointer doesn't change what a key means.**
@@ -2305,6 +2328,16 @@ export const OPTION_TEXTS: Readonly<Record<OptionId, OptionText>> = {
     click_between_items: {
         title: "A click between two items counts, too",
         on: "It chooses the nearer one. Helps on small screens.",
+        kind: "mouse",
+    },
+    compass_reach: {
+        title: "Bigger compass and steering wheel",
+        on: "You can click half as far again from the middle, and between two directions. Helps on small screens.",
+        kind: "mouse",
+    },
+    held_opens_nothing: {
+        title: "Walking and steering opens no menu",
+        on: "When you hold the button to walk or steer and come over the menu buttons, nothing happens.",
         kind: "mouse",
     },
     keys_ignore_pointer: {

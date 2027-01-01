@@ -81,10 +81,40 @@ export function draw_world({ tiles, climates }: World, month: number, day: numbe
     return rgb;
 }
 
+/** The most colours that a PNG can have in a list of its own. */
+const LISTED = 256;
+
+/** The colours of a picture and the number of each pixel's colour among them. Undefined: there are too many for a list. */
+function listed(rgb: Uint8Array): { readonly colours: readonly number[]; readonly numbers: Uint8Array } | undefined {
+    const known = new Map<number, number>(), numbers = new Uint8Array(rgb.length / 3);
+    for (let i = 0; i < numbers.length; i++) {
+        const colour = rgb[3 * i]! << 16 | rgb[3 * i + 1]! << 8 | rgb[3 * i + 2]!;
+        let number = known.get(colour);
+        if (number === undefined) {
+            if (known.size === LISTED) {
+                return undefined;
+            }
+            known.set(colour, number = known.size);
+        }
+        numbers[i] = number;
+    }
+    return { colours: [...known.keys()], numbers };
+}
+
+/** A PNG without losses. With few colours it has a list of them and only as many bits for a pixel as that needs, which makes it a third to a half smaller. */
 export function png(width: number, height: number, rgb: Uint8Array): Buffer {
-    const rows = Buffer.alloc((3 * width + 1) * height);
+    const list = listed(rgb), colours = list?.colours.length ?? 0;
+    const bits = colours <= 2 ? 1 : colours <= 4 ? 2 : colours <= 16 ? 4 : 8;
+    const line = list ? Math.ceil(width * bits / 8) : 3 * width, rows = Buffer.alloc((line + 1) * height);
     for (let y = 0; y < height; y++) {
-        rows.set(rgb.subarray(3 * width * y, 3 * width * (y + 1)), (3 * width + 1) * y + 1);
+        const at = (line + 1) * y + 1; // the byte before says that the row is as it is
+        if (!list) {
+            rows.set(rgb.subarray(3 * width * y, 3 * width * (y + 1)), at);
+            continue;
+        }
+        for (let x = 0; x < width; x++) {
+            rows[at + (x * bits >> 3)]! |= list.numbers[width * y + x]! << 8 - bits - (x * bits & 7);
+        }
     }
     const chunk = (type: string, data: Uint8Array): Buffer => {
         const body = Buffer.concat([Buffer.from(type), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4);
@@ -95,8 +125,9 @@ export function png(width: number, height: number, rgb: Uint8Array): Buffer {
     const head = Buffer.alloc(13);
     head.writeUInt32BE(width, 0);
     head.writeUInt32BE(height, 4);
-    head.set([8, 2], 8); // 8 bits, red, green and blue
-    return Buffer.concat([Buffer.from("\x89PNG\r\n\x1A\n", "latin1"), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+    head.set(list ? [bits, 3] : [8, 2], 8); // numbers of the list, or 8 bits each for red, green and blue
+    const palette = list ? [chunk("PLTE", Uint8Array.from(list.colours.flatMap((colour) => [colour >> 16, colour >> 8 & 0xFF, colour & 0xFF])))] : [];
+    return Buffer.concat([Buffer.from("\x89PNG\r\n\x1A\n", "latin1"), chunk("IHDR", head), ...palette, chunk("IDAT", deflateSync(rows, { level: 9, memLevel: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
